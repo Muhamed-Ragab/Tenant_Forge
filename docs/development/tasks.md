@@ -27,9 +27,9 @@ Goal: Prove bounded lock-safe tenant execution and history atomicity end-to-end 
 ### 0.1 Repository, Solution & Tooling Baseline `[Must]` `Infra/Docs`
 
 - **What will be done**
-  - [ ] Create the `.NET 10` solution and all 9 modular-monolith project skeletons with strict project references enforcing clean dependency direction (`Domain` has zero dependencies on EF Core, Npgsql, or AstraFlow).
-  - [ ] Configure Central Package Management (`Directory.Packages.props`), NuGet lock files, `Directory.Build.props`, deterministic builds, warnings-as-errors, code analyzers, and `.editorconfig` formatting.
-  - [ ] Standardize `TimeProvider` usage across domain/application abstractions and forbid `DateTime.UtcNow` / `DateTimeOffset.UtcNow` in domain logic.
+  - [x] Create the `.NET 10` solution and all 9 modular-monolith project skeletons with strict project references enforcing clean dependency direction (`Domain` has zero dependencies on EF Core, Npgsql, or AstraFlow).
+  - [x] Configure Central Package Management (`Directory.Packages.props`), NuGet lock files, `Directory.Build.props`, deterministic builds, warnings-as-errors, code analyzers, and `.editorconfig` formatting.
+  - [x] Standardize `TimeProvider` usage across domain/application abstractions and forbid `DateTime.UtcNow` / `DateTimeOffset.UtcNow` in domain logic.
 - **Planned files & code to create**
   - `TenantForge.slnx` (or `TenantForge.sln`) — root solution wiring all 9 projects.
   - `Directory.Build.props` — shared TFM (`net10.0`), nullable reference types, implicit usings policy, Roslyn analyzers.
@@ -52,10 +52,10 @@ Goal: Prove bounded lock-safe tenant execution and history atomicity end-to-end 
 ### 0.2 Dependency Verification `[Must]` `Infra/Docs`
 
 - **What will be done**
-  - [ ] Query NuGet metadata/package contents for any candidate AstraFlow packages per [dependencies.md](dependencies.md).
-  - [ ] Confirm exact package IDs, latest stable versions, `.NET 10` compatibility, and whether `AstraFlow.Security` / `AstraFlow.Assertions` exist; substitute owned interfaces (`ISecretRedactor`) and standard xUnit/Fluent assertions if absent.
-  - [ ] Verify and pin baseline packages (`Microsoft.EntityFrameworkCore`, `Npgsql`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `xunit`, `Testcontainers.PostgreSql`, `ToxiproxyNetCore` or HTTP client, `FsCheck`, `OpenTelemetry`).
-  - [ ] Record verification date, NuGet source, and boundary decisions in `ADR-001`.
+  - [x] Query NuGet metadata/package contents for any candidate AstraFlow packages per [dependencies.md](dependencies.md).
+  - [x] Confirm exact package IDs, latest stable versions, `.NET 10` compatibility, and whether `AstraFlow.Security` / `AstraFlow.Assertions` exist; substitute owned interfaces (`ISecretRedactor`) and standard xUnit/Fluent assertions if absent.
+  - [x] Verify and pin baseline packages (`Microsoft.EntityFrameworkCore`, `Npgsql`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `xunit`, `Testcontainers.PostgreSql`, `ToxiproxyNetCore` or HTTP client, `FsCheck`, `OpenTelemetry`).
+  - [x] Record verification date, NuGet source, and boundary decisions in `ADR-001`.
 - **Planned files & code to create**
   - `Directory.Packages.props` (updated with verified `PackageVersion` entries and lock files `packages.lock.json`).
   - `docs/decisions/ADR-001-modular-monolith-and-astraflow.md` — documents verified package findings and why AstraFlow (if adopted) stays strictly at the API boundary.
@@ -67,9 +67,9 @@ Goal: Prove bounded lock-safe tenant execution and history atomicity end-to-end 
 ### 0.3 Local Docker Compose Infrastructure `[Must]` `Infra/Docs`
 
 - **What will be done**
-  - [ ] Create Docker Compose definitions for control-plane PostgreSQL 16+, two tenant PostgreSQL 16+ hosts (`tenant-host-a`, `tenant-host-b`), Toxiproxy fault-injection proxy, and an OpenTelemetry collector/viewer.
-  - [ ] Configure healthchecks, init scripts creating sample tenant schemas, and environment templates without hardcoded production secrets.
-  - [ ] Validate cold-boot startup and document exact local commands in `README.md`.
+  - [x] Create Docker Compose definitions for control-plane PostgreSQL 16+, two tenant PostgreSQL 16+ hosts (`tenant-host-a`, `tenant-host-b`), Toxiproxy fault-injection proxy, and an OpenTelemetry collector/viewer.
+  - [x] Configure healthchecks, init scripts creating sample tenant schemas, and environment templates without hardcoded production secrets.
+  - [x] Validate cold-boot startup and document exact local commands in `README.md`.
 - **Planned files & code to create**
   - `docker-compose.yml` — services: `control-db`, `tenant-host-a`, `tenant-host-b`, `toxiproxy`, `otel-viewer` (e.g., Aspire Dashboard or Jaeger/OTEL).
   - `infra/postgres/init-control-db.sql` and `infra/postgres/init-tenant-hosts.sql` — local dev roles and initial tenant schemas (`tenant_alpha`, `tenant_beta`, `tenant_gamma`).
@@ -81,10 +81,10 @@ Goal: Prove bounded lock-safe tenant execution and history atomicity end-to-end 
 ### 0.4 Vertical Execution Slice & Lock-Blocker Proof `[Must]` `Postgres` `Worker` `Tests` `[I1][I2][I4]`
 
 - **What will be done**
-  - [ ] Implement tenant-side `__tenantforge_history` schema bootstrapper and insert/read queries.
-  - [ ] Implement the core transactional execution protocol (`SET LOCAL lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout`, `application_name`, identifier-quoted `SET LOCAL search_path`, `pg_try_advisory_xact_lock`, in-tx history re-check, SQL execution, history insert, `COMMIT`).
-  - [ ] Execute a vertical-slice migration across 3 tenant schemas against Testcontainers PostgreSQL.
-  - [ ] Build the lock-blocker probe test proving `55P03` occurs within `lock_timeout` and concurrent application queries do not stall beyond `lock_timeout` + tolerance.
+  - [x] Implement tenant-side `__tenantforge_history` schema bootstrapper and insert/read queries.
+  - [x] Implement the core transactional execution protocol (`SET LOCAL lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout`, `application_name`, identifier-quoted `SET LOCAL search_path`, `pg_try_advisory_xact_lock`, in-tx history re-check, SQL execution, history insert, `COMMIT`).
+  - [x] Execute a vertical-slice migration across 3 tenant schemas against Testcontainers PostgreSQL.
+  - [x] Build the lock-blocker probe test proving `55P03` occurs within `lock_timeout` and concurrent application queries do not stall beyond `lock_timeout` + tolerance.
 - **Planned files & code to create**
   - `src/TenantForge.Postgres/Identifiers/PostgresIdentifierQuoter.cs` — strict schema/object validation + `NpgsqlCommandBuilder.QuoteIdentifier` wrapper.
   - `src/TenantForge.Postgres/History/TenantHistoryRepository.cs` — creates `__tenantforge_history` if absent, reads applied sequences, inserts history rows inside active `NpgsqlTransaction`.
@@ -104,10 +104,10 @@ Goal: Model core aggregates, state machines, control-plane schema, immutable che
 ### 1.1 Pure Domain Model & Value Objects `[Must]` `Domain` `[I1][I3][I4][I6][I8]`
 
 - **What will be done**
-  - [ ] Implement strongly typed IDs and validated value objects rejecting hostile inputs (e.g., invalid schema identifiers, non-positive timeouts, negative sequence numbers).
-  - [ ] Implement domain entities/aggregates modeling hosts, tenants, plans, runs, targets, step progress, drift findings, and audit events.
-  - [ ] Implement `MigrationRun` state machine (`Draft` -> `CanaryRunning` -> `RollingOut` / `Paused` / `Aborted` / `Completed` / `CompletedWithExceptions`) with explicit guard methods.
-  - [ ] Implement `TenantMigrationTarget` state machine (`Pending` / `BlockedByLock` -> `PreflightChecking` -> `Migrating` -> `Verifying` -> `Succeeded`, plus `BlockedByDrift`, `Failed`, `Quarantined`, `Skipped`, `Cancelled`) enforcing forward-only transitions (`[I8]`).
+  - [x] Implement strongly typed IDs and validated value objects rejecting hostile inputs (e.g., invalid schema identifiers, non-positive timeouts, negative sequence numbers).
+  - [x] Implement domain entities/aggregates modeling hosts, tenants, plans, runs, targets, step progress, drift findings, and audit events.
+  - [x] Implement `MigrationRun` state machine (`Draft` -> `CanaryRunning` -> `RollingOut` / `Paused` / `Aborted` / `Completed` / `CompletedWithExceptions`) with explicit guard methods.
+  - [x] Implement `TenantMigrationTarget` state machine (`Pending` / `BlockedByLock` -> `PreflightChecking` -> `Migrating` -> `Verifying` -> `Succeeded`, plus `BlockedByDrift`, `Failed`, `Quarantined`, `Skipped`, `Cancelled`) enforcing forward-only transitions (`[I8]`).
 - **Planned files & code to create**
   - `src/TenantForge.Domain/ValueObjects/` — `HostKey.cs`, `TenantId.cs`, `TenantSlug.cs`, `SchemaName.cs`, `PlanId.cs`, `PlanVersion.cs`, `PlanSequence.cs`, `CanonicalChecksum.cs`, `LeaseEpoch.cs`, `AttemptId.cs`, `TimeoutPolicy.cs`, `RolloutPolicy.cs`, `BreakerPolicy.cs`.
   - `src/TenantForge.Domain/Enums/` — `IsolationMode.cs`, `TenantStatus.cs`, `MigrationPhase.cs`, `MigrationRunStatus.cs`, `TargetStatus.cs`, `ErrorClass.cs`, `DriftLayer.cs`, `DriftSeverity.cs`, `DriftResolutionStatus.cs`, `StepProgressStatus.cs`.
@@ -119,8 +119,8 @@ Goal: Model core aggregates, state machines, control-plane schema, immutable che
 ### 1.2 Domain Unit & Property Tests `[Must]` `Tests` `[I3][I5][I8]`
 
 - **What will be done**
-  - [ ] Write unit tests covering value object edge cases (hostile schema names with quotes/semicolons/newlines, zero/negative timeouts) and every valid/invalid state transition guard.
-  - [ ] Write FsCheck property-based tests generating arbitrary sequences of target and run commands/events (claim, heartbeat, expire, reconcile, pause, resume, abort, fail, quarantine) and asserting invariants always hold.
+  - [x] Write unit tests covering value object edge cases (hostile schema names with quotes/semicolons/newlines, zero/negative timeouts) and every valid/invalid state transition guard.
+  - [x] Write FsCheck property-based tests generating arbitrary sequences of target and run commands/events (claim, heartbeat, expire, reconcile, pause, resume, abort, fail, quarantine) and asserting invariants always hold.
 - **Planned files & code to create**
   - `tests/TenantForge.Tests/Unit/Domain/ValueObjectValidationTests.cs`
   - `tests/TenantForge.Tests/Unit/Domain/MigrationRunStateMachineTests.cs`
@@ -132,11 +132,11 @@ Goal: Model core aggregates, state machines, control-plane schema, immutable che
 ### 1.3 Control-Plane EF Core Persistence & Constraints `[Must]` `Persistence` `Tests` `[I2][I3][I6][I7]`
 
 - **What will be done**
-  - [ ] Implement `ControlPlaneDbContext` and EF Core entity type configurations matching all 9 control-plane tables in [data-model.md](../architecture/data-model.md).
-  - [ ] Map `MigrationRun.RowVersion` as an optimistic concurrency token (`IsConcurrencyToken()`).
-  - [ ] Generate EF Core migrations creating all partial/unique indexes (`tenant_migration_targets` unique `(migration_run_id, tenant_id)`, partial unique in-flight index per `tenant_id`, partial claim index, partial reclaim index, partial pending outbox index, drift lookup index, audit lookup index).
-  - [ ] Add migration SQL for `BEFORE UPDATE OR DELETE` immutability triggers and revoked privileges on `migration_plans` and `audit_events`.
-  - [ ] Write integration tests verifying constraints, trigger rejections, and `EXPLAIN` query plans on seeded representative data.
+  - [x] Implement `ControlPlaneDbContext` and EF Core entity type configurations matching all 9 control-plane tables in [data-model.md](../architecture/data-model.md).
+  - [x] Map `MigrationRun.RowVersion` as an optimistic concurrency token (`IsConcurrencyToken()`).
+  - [x] Generate EF Core migrations creating all partial/unique indexes (`tenant_migration_targets` unique `(migration_run_id, tenant_id)`, partial unique in-flight index per `tenant_id`, partial claim index, partial reclaim index, partial pending outbox index, drift lookup index, audit lookup index).
+  - [x] Add migration SQL for `BEFORE UPDATE OR DELETE` immutability triggers and revoked privileges on `migration_plans` and `audit_events`.
+  - [x] Write integration tests verifying constraints, trigger rejections, and `EXPLAIN` query plans on seeded representative data.
 - **Planned files & code to create**
   - `src/TenantForge.Persistence/ControlPlaneDbContext.cs`
   - `src/TenantForge.Persistence/Configurations/` — `DbHostConfiguration.cs`, `TenantConfiguration.cs`, `MigrationPlanConfiguration.cs`, `MigrationRunConfiguration.cs`, `TenantMigrationTargetConfiguration.cs`, `TargetStepProgressConfiguration.cs`, `DriftFindingConfiguration.cs`, `AuditEventConfiguration.cs`, `OutboxMessageConfiguration.cs`.
@@ -148,10 +148,10 @@ Goal: Model core aggregates, state machines, control-plane schema, immutable che
 ### 1.4 Immutable Plans, Canonical Checksums & Linter `[Must]`/`[Should]` `Application` `Postgres` `Cli` `Tests` `[I6]`
 
 - **What will be done**
-  - [ ] Define the typed plan manifest model supporting `AddColumn`, `AddIndexConcurrently`, `AddConstraintNotValid`, `ValidateConstraint`, `SetNotNull`, `Backfill`, `DropColumn`, `DropTable`, and `RawSql` (with mandatory acknowledgement).
-  - [ ] Implement deterministic canonical JSON serialization and SHA-256 checksum computation over the full manifest (step types, SQL, timeouts, flags, order).
-  - [ ] Implement `IPlanLinter` checking all documented unsafe patterns (non-concurrent `CREATE INDEX`, volatile defaults, table-rewriting `ALTER COLUMN TYPE`, `SET NOT NULL` without validated `CHECK`, constraints without `NOT VALID`, breaking renames, drops outside `Contract`, `LOCK TABLE`/`VACUUM FULL`/`CLUSTER`, non-transactional steps missing idempotency, inconsistent table lock ordering, unknown raw SQL).
-  - [ ] Implement `plan lint` in `TenantForge.Cli`, lint endpoint/handler in `Application`/`Api`, and a read-only dry-run estimator (`L0`/`L1` + lock risk heuristics labeled strictly as estimates).
+  - [x] Define the typed plan manifest model supporting `AddColumn`, `AddIndexConcurrently`, `AddConstraintNotValid`, `ValidateConstraint`, `SetNotNull`, `Backfill`, `DropColumn`, `DropTable`, and `RawSql` (with mandatory acknowledgement).
+  - [x] Implement deterministic canonical JSON serialization and SHA-256 checksum computation over the full manifest (step types, SQL, timeouts, flags, order).
+  - [x] Implement `IPlanLinter` checking all documented unsafe patterns (non-concurrent `CREATE INDEX`, volatile defaults, table-rewriting `ALTER COLUMN TYPE`, `SET NOT NULL` without validated `CHECK`, constraints without `NOT VALID`, breaking renames, drops outside `Contract`, `LOCK TABLE`/`VACUUM FULL`/`CLUSTER`, non-transactional steps missing idempotency, inconsistent table lock ordering, unknown raw SQL).
+  - [x] Implement `plan lint` in `TenantForge.Cli`, lint endpoint/handler in `Application`/`Api`, and a read-only dry-run estimator (`L0`/`L1` + lock risk heuristics labeled strictly as estimates).
 - **Planned files & code to create**
   - `src/TenantForge.Contracts/Plans/PlanManifestDto.cs` & typed step records (`AddColumnStep`, `AddIndexConcurrentlyStep`, `RawSqlStep`, etc.).
   - `src/TenantForge.Application/Plans/CanonicalManifestSerializer.cs` & `PlanChecksumCalculator.cs`.
@@ -172,10 +172,10 @@ Goal: Build crash-safe distributed coordination across multiple worker replicas 
 ### 2.1 Atomic Target Claiming & Global Concurrency Caps `[Must]` `Persistence` `Worker` `[I2][I3][I6]`
 
 - **What will be done**
-  - [ ] Implement atomic claim repository method using raw Npgsql / `FOR UPDATE SKIP LOCKED` filtering by active run status, ring/batch gate, `next_eligible_at <= NOW()`, host not paused, and global kill switch off.
-  - [ ] Enforce global `migration_runs.max_parallelism` and `db_hosts.max_concurrent_migrations` across all worker replicas using short run/host advisory or row locks inside the claim transaction (not local `SemaphoreSlim`).
-  - [ ] Atomically update `status = 'PreflightChecking'`, `lease_owner`, `lease_expires_at = NOW() + lease_ttl`, `lease_epoch = lease_epoch + 1`, and `current_attempt_id = gen_random_uuid()`.
-  - [ ] Recompute `CanonicalManifestSerializer` + SHA-256 checksum at claim time against `migration_plans.checksum`; refuse execution and raise alert on mismatch (`[I6]`).
+  - [x] Implement atomic claim repository method using raw Npgsql / `FOR UPDATE SKIP LOCKED` filtering by active run status, ring/batch gate, `next_eligible_at <= NOW()`, host not paused, and global kill switch off.
+  - [x] Enforce global `migration_runs.max_parallelism` and `db_hosts.max_concurrent_migrations` across all worker replicas using short run/host advisory or row locks inside the claim transaction (not local `SemaphoreSlim`).
+  - [x] Atomically update `status = 'PreflightChecking'`, `lease_owner`, `lease_expires_at = NOW() + lease_ttl`, `lease_epoch = lease_epoch + 1`, and `current_attempt_id = gen_random_uuid()`.
+  - [x] Recompute `CanonicalManifestSerializer` + SHA-256 checksum at claim time against `migration_plans.checksum`; refuse execution and raise alert on mismatch (`[I6]`).
 - **Planned files & code to create**
   - `src/TenantForge.Application/Abstractions/ITargetClaimStore.cs`
   - `src/TenantForge.Persistence/Coordination/PostgresTargetClaimStore.cs` — direct Npgsql claim SQL (`FOR UPDATE SKIP LOCKED` + run/host cap lock + atomic lease assignment).
@@ -187,9 +187,9 @@ Goal: Build crash-safe distributed coordination across multiple worker replicas 
 ### 2.2 Dedicated Heartbeat & Self-Fencing `[Must]` `Persistence` `Worker` `[I3][I4]`
 
 - **What will be done**
-  - [ ] Implement a dedicated heartbeat task opening its own control-plane connection (never blocked by tenant query waits) to renew `lease_expires_at` while `(id, lease_owner, lease_epoch)` still matches.
-  - [ ] Update all worker persistence writes (status transitions, step progress, completion, failure) to include `WHERE id = @target_id AND lease_owner = @owner AND lease_epoch = @epoch`.
-  - [ ] When any heartbeat or fenced write affects `0` rows, cancel the linked `CancellationTokenSource` immediately (self-fencing), abort tenant command execution, discard local results, and increment the fenced-write metric.
+  - [x] Implement a dedicated heartbeat task opening its own control-plane connection (never blocked by tenant query waits) to renew `lease_expires_at` while `(id, lease_owner, lease_epoch)` still matches.
+  - [x] Update all worker persistence writes (status transitions, step progress, completion, failure) to include `WHERE id = @target_id AND lease_owner = @owner AND lease_epoch = @epoch`.
+  - [x] When any heartbeat or fenced write affects `0` rows, cancel the linked `CancellationTokenSource` immediately (self-fencing), abort tenant command execution, discard local results, and increment the fenced-write metric.
 - **Planned files & code to create**
   - `src/TenantForge.Persistence/Coordination/FencedTargetRepository.cs` — all fenced mutations returning `bool` (`rowsAffected == 1`).
   - `src/TenantForge.Worker/Leases/TargetLeaseHeartbeat.cs` — background renewal loop + `CancellationTokenSource` linking lease loss and shutdown tokens.
@@ -200,9 +200,9 @@ Goal: Build crash-safe distributed coordination across multiple worker replicas 
 ### 2.3 Lease Reclaimer, Orphan Termination & History Reconciliation `[Must]` `Worker` `Postgres` `Persistence` `[I1][I2][I3]`
 
 - **What will be done**
-  - [ ] Implement periodic reclaimer scanning `tenant_migration_targets` where `status IN ('PreflightChecking', 'Migrating', 'Verifying') AND lease_expires_at < NOW()`.
-  - [ ] Implement orphan backend terminator in `TenantForge.Postgres` querying `pg_stat_activity` for `application_name` matching the expired `(run_id, target_id, lease_epoch)` and calling `pg_terminate_backend(pid)` using a separate operations credential.
-  - [ ] Query tenant-side `__tenantforge_history` for `(plan_sequence, attempt_id)` **before** requeueing: if history proves commit succeeded, reconcile the target as `Succeeded` (and update cached `tenants.last_applied_sequence`); otherwise reset to `Pending` with backoff and alert if repeated lease losses cross quarantine threshold.
+  - [x] Implement periodic reclaimer scanning `tenant_migration_targets` where `status IN ('PreflightChecking', 'Migrating', 'Verifying') AND lease_expires_at < NOW()`.
+  - [x] Implement orphan backend terminator in `TenantForge.Postgres` querying `pg_stat_activity` for `application_name` matching the expired `(run_id, target_id, lease_epoch)` and calling `pg_terminate_backend(pid)` using a separate operations credential.
+  - [x] Query tenant-side `__tenantforge_history` for `(plan_sequence, attempt_id)` **before** requeueing: if history proves commit succeeded, reconcile the target as `Succeeded` (and update cached `tenants.last_applied_sequence`); otherwise reset to `Pending` with backoff and alert if repeated lease losses cross quarantine threshold.
 - **Planned files & code to create**
   - `src/TenantForge.Application/Abstractions/IOrphanSessionTerminator.cs`
   - `src/TenantForge.Postgres/Execution/PostgresOrphanSessionTerminator.cs` — `pg_stat_activity` match + `pg_terminate_backend`.
@@ -214,9 +214,9 @@ Goal: Build crash-safe distributed coordination across multiple worker replicas 
 ### 2.4 SQLSTATE Classification & Retry Backoff `[Must]` `Domain` `Postgres` `Worker` `[I5]`
 
 - **What will be done**
-  - [ ] Implement explicit `SqlStateClassifier` mapping PostgreSQL `PostgresException.SqlState` codes into `Transient` (`55P03`, `40P01`, `40001`, `57014`, `08xxx`, `57P01`–`57P03`, `53300`), `Deterministic` (`42xxx`, `23xxx`, `22xxx`), `Config` (`42501`, `28xxx`, `3D000`/`3F000`), and `Resource` (`53100`, `53200`), treating unknown SQLSTATEs explicitly as non-success (`Deterministic` or configured fallback).
-  - [ ] Compute `next_eligible_at` via exponential backoff with full jitter for `Transient` and `BlockedByLock` retries without counting transient retries as deterministic failures.
-  - [ ] On `Resource` errors (`53100` disk full, `53200` OOM), pause the affected `db_hosts` row and emit an operational alert.
+  - [x] Implement explicit `SqlStateClassifier` mapping PostgreSQL `PostgresException.SqlState` codes into `Transient` (`55P03`, `40P01`, `40001`, `57014`, `08xxx`, `57P01`–`57P03`, `53300`), `Deterministic` (`42xxx`, `23xxx`, `22xxx`), `Config` (`42501`, `28xxx`, `3D000`/`3F000`), and `Resource` (`53100`, `53200`), treating unknown SQLSTATEs explicitly as non-success (`Deterministic` or configured fallback).
+  - [x] Compute `next_eligible_at` via exponential backoff with full jitter for `Transient` and `BlockedByLock` retries without counting transient retries as deterministic failures.
+  - [x] On `Resource` errors (`53100` disk full, `53200` OOM), pause the affected `db_hosts` row and emit an operational alert.
 - **Planned files & code to create**
   - `src/TenantForge.Postgres/Errors/PostgresSqlStateClassifier.cs`
   - `src/TenantForge.Domain/Policies/RetryBackoffPolicy.cs` — deterministic/seeded full-jitter backoff calculator using `TimeProvider` / `Random`.
@@ -227,8 +227,8 @@ Goal: Build crash-safe distributed coordination across multiple worker replicas 
 ### 2.5 Coordination & Fencing Integration/Fault Tests `[Must]` `Tests` `[I1][I2][I3][I5]`
 
 - **What will be done**
-  - [ ] Build multi-worker Testcontainers integration tests verifying mutual exclusion, global run/host caps, and overlapping-run rejection.
-  - [ ] Build Toxiproxy / paused-worker fault tests simulating zombie workers waking up after lease expiry, worker crashes right after tenant `COMMIT`, crashes mid-transaction, and worker host clock skew.
+  - [x] Build multi-worker Testcontainers integration tests verifying mutual exclusion, global run/host caps, and overlapping-run rejection.
+  - [x] Build Toxiproxy / paused-worker fault tests simulating zombie workers waking up after lease expiry, worker crashes right after tenant `COMMIT`, crashes mid-transaction, and worker host clock skew.
 - **Planned files & code to create**
   - `tests/TenantForge.Tests/Fault/ToxiproxyFixture.cs` — Testcontainers Toxiproxy helper for latency/partition injection.
   - `tests/TenantForge.Tests/Fault/ZombieWorkerFencingTests.cs` — proves stale worker writes 0 rows and tenant advisory lock/backend termination blocks stale DDL.
@@ -246,10 +246,10 @@ Goal: Harden schema and database isolation modes, non-transactional DDL recovery
 ### 3.1 Connection Factory & Isolation Modes `[Must]`/`[Should]` `Application` `Postgres` `Tests` `[I2][I4][I7]`
 
 - **What will be done**
-  - [ ] Implement `ITenantConnectionFactory` sharing one `NpgsqlDataSource` per `(host_key, database, role)` for `SchemaPerTenant` `[Must]` (never one pool per schema).
-  - [ ] Enforce strict schema validation and identifier quoting when rendering `{{schema}}` and setting `SET LOCAL search_path = "<schema>", pg_catalog`.
-  - [ ] Add pooled-session isolation tests proving `SET LOCAL` timeouts and `search_path` never leak to subsequent checkouts from the shared `NpgsqlDataSource`.
-  - [ ] Implement `DatabasePerTenant` `NpgsqlDataSource` cache/eviction respecting `db_hosts.connection_budget` and add smoke integration tests `[Should]`.
+  - [x] Implement `ITenantConnectionFactory` sharing one `NpgsqlDataSource` per `(host_key, database, role)` for `SchemaPerTenant` `[Must]` (never one pool per schema).
+  - [x] Enforce strict schema validation and identifier quoting when rendering `{{schema}}` and setting `SET LOCAL search_path = "<schema>", pg_catalog`.
+  - [x] Add pooled-session isolation tests proving `SET LOCAL` timeouts and `search_path` never leak to subsequent checkouts from the shared `NpgsqlDataSource`.
+  - [x] Implement `DatabasePerTenant` `NpgsqlDataSource` cache/eviction respecting `db_hosts.connection_budget` and add smoke integration tests `[Should]`.
 - **Planned files & code to create**
   - `src/TenantForge.Application/Abstractions/ITenantConnectionFactory.cs`
   - `src/TenantForge.Postgres/Connections/TenantConnectionFactory.cs` — pooled `SchemaPerTenant`, managed `DatabasePerTenant` data sources, and dedicated non-pooled connection factory.
@@ -261,9 +261,9 @@ Goal: Harden schema and database isolation modes, non-transactional DDL recovery
 ### 3.2 Non-Transactional Execution & Invalid Index Recovery `[Should]` `Postgres` `Persistence` `Worker` `Tests` `[I1][I2][I4]`
 
 - **What will be done**
-  - [ ] Implement `TenantNonTransactionalExecutor` opening a dedicated **non-pooled** connection (never returned to a shared pool), applying session-level `lock_timeout`/`statement_timeout` and `pg_try_advisory_lock`, and rejecting PgBouncer transaction-pooling configurations.
-  - [ ] Execute one step at a time, persisting `__tenantforge_history` (`(plan_sequence, step_key)`) and `target_step_progress` after each completed step; resume from the first step lacking a completed history row.
-  - [ ] Before retrying `AddIndexConcurrently`, inspect `pg_index.indisvalid`: if an `INVALID` index exists from a prior crashed build, run `DROP INDEX CONCURRENTLY IF EXISTS` and rebuild safely.
+  - [x] Implement `TenantNonTransactionalExecutor` opening a dedicated **non-pooled** connection (never returned to a shared pool), applying session-level `lock_timeout`/`statement_timeout` and `pg_try_advisory_lock`, and rejecting PgBouncer transaction-pooling configurations.
+  - [x] Execute one step at a time, persisting `__tenantforge_history` (`(plan_sequence, step_key)`) and `target_step_progress` after each completed step; resume from the first step lacking a completed history row.
+  - [x] Before retrying `AddIndexConcurrently`, inspect `pg_index.indisvalid`: if an `INVALID` index exists from a prior crashed build, run `DROP INDEX CONCURRENTLY IF EXISTS` and rebuild safely.
 - **Planned files & code to create**
   - `src/TenantForge.Postgres/Execution/TenantNonTransactionalExecutor.cs`
   - `src/TenantForge.Postgres/Catalog/IndexStateInspector.cs` — checks `pg_class` / `pg_index.indisvalid` for leftover invalid concurrent indexes.
@@ -274,10 +274,10 @@ Goal: Harden schema and database isolation modes, non-transactional DDL recovery
 ### 3.3 Drift Detection (L0, L1, L2) & Waivers `[Must]`/`[Should]` `Application` `Postgres` `Persistence` `Tests` `[I1]`
 
 - **What will be done**
-  - [ ] Implement **L0** drift check (verifying `__tenantforge_history` head, `plan_sequence`, and `plan_checksum`) at preflight and again inside the migration transaction `[Must]`.
-  - [ ] Implement **L1** scoped precondition check (querying `pg_catalog` for objects touched/depended on by the plan) inside the migration transaction to catch preflight-to-execution TOCTOU races `[Must]`.
-  - [ ] Implement **L2** scheduled/on-demand full `pg_catalog` canonical fingerprint comparator against a reference schema (ignoring unstable OIDs/statistics, comparing columns by name) `[Should]`.
-  - [ ] Persist `drift_findings` (`Blocking`/`Warning`/`Info`), block affected targets as `BlockedByDrift`, and implement scoped, reasoned, expiring waiver evaluation requiring independent `Approver` (`waiver_approved_by != waived_by`) for `Blocking` findings.
+  - [x] Implement **L0** drift check (verifying `__tenantforge_history` head, `plan_sequence`, and `plan_checksum`) at preflight and again inside the migration transaction `[Must]`.
+  - [x] Implement **L1** scoped precondition check (querying `pg_catalog` for objects touched/depended on by the plan) inside the migration transaction to catch preflight-to-execution TOCTOU races `[Must]`.
+  - [x] Implement **L2** scheduled/on-demand full `pg_catalog` canonical fingerprint comparator against a reference schema (ignoring unstable OIDs/statistics, comparing columns by name) `[Should]`.
+  - [x] Persist `drift_findings` (`Blocking`/`Warning`/`Info`), block affected targets as `BlockedByDrift`, and implement scoped, reasoned, expiring waiver evaluation requiring independent `Approver` (`waiver_approved_by != waived_by`) for `Blocking` findings.
 - **Planned files & code to create**
   - `src/TenantForge.Application/Abstractions/IDriftDetector.cs` & `ILockInspector.cs`.
   - `src/TenantForge.Postgres/Drift/CatalogFingerprintReader.cs` — `pg_catalog` reader (never `information_schema`).
@@ -290,9 +290,9 @@ Goal: Harden schema and database isolation modes, non-transactional DDL recovery
 ### 3.4 Resumable Keyset Backfills `[Should]` `Postgres` `Persistence` `Worker` `Tests`
 
 - **What will be done**
-  - [ ] Implement `BackfillStepExecutor` executing indexed keyset-paginated batches, each in its own short bounded transaction, using idempotent update predicates.
-  - [ ] Persist `cursor_json`, `rows_processed`, and `attempt_id` to `target_step_progress` (fenced by parent lease) after every batch, honoring pause/abort/lease-loss cancellation cleanly between batches.
-  - [ ] Run a mandatory final verification sweep proving zero matching unprocessed rows remain (catching rows inserted/modified behind the advancing cursor).
+  - [x] Implement `BackfillStepExecutor` executing indexed keyset-paginated batches, each in its own short bounded transaction, using idempotent update predicates.
+  - [x] Persist `cursor_json`, `rows_processed`, and `attempt_id` to `target_step_progress` (fenced by parent lease) after every batch, honoring pause/abort/lease-loss cancellation cleanly between batches.
+  - [x] Run a mandatory final verification sweep proving zero matching unprocessed rows remain (catching rows inserted/modified behind the advancing cursor).
 - **Planned files & code to create**
   - `src/TenantForge.Postgres/Execution/BackfillStepExecutor.cs`
   - `src/TenantForge.Persistence/Coordination/StepProgressRepository.cs`
@@ -309,9 +309,9 @@ Goal: Deliver safe fleet rollout controls, circuit breakers, operator recovery A
 ### 4.1 Canary, Batch Gates & Run Progression `[Must]` `Domain` `Application` `Worker` `Tests` `[I8]`
 
 - **What will be done**
-  - [ ] Implement canary ring (`ring = 0`) gating, soak timer (`canary_soak_until`), and optional manual canary promotion approval before unlocking `ring >= 1`.
-  - [ ] Implement strict and rolling batch gates within rings.
-  - [ ] Implement run gate evaluator locking the `migration_runs` row after target terminal transitions (promoting `CanaryRunning` -> `RollingOut`, or finalizing `Completed` vs `CompletedWithExceptions`), backed by a periodic idempotent reconciler safety net.
+  - [x] Implement canary ring (`ring = 0`) gating, soak timer (`canary_soak_until`), and optional manual canary promotion approval before unlocking `ring >= 1`.
+  - [x] Implement strict and rolling batch gates within rings.
+  - [x] Implement run gate evaluator locking the `migration_runs` row after target terminal transitions (promoting `CanaryRunning` -> `RollingOut`, or finalizing `Completed` vs `CompletedWithExceptions`), backed by a periodic idempotent reconciler safety net.
 - **Planned files & code to create**
   - `src/TenantForge.Application/Rollouts/RunGateEvaluator.cs` — row-locked run state advancement (`SELECT ... FOR UPDATE` on `migration_runs`).
   - `src/TenantForge.Worker/Loops/RunReconcilerWorker.cs` — periodic idempotent gate/completion safety net.
@@ -322,8 +322,8 @@ Goal: Deliver safe fleet rollout controls, circuit breakers, operator recovery A
 ### 4.2 Fleet Lifecycle & Contract Phase Gates `[Must]` `Domain` `Application` `Persistence` `Tests` `[I8]`
 
 - **What will be done**
-  - [ ] Implement mid-run fleet rules: `include_new_tenants` late target enrollment vs baseline reference-schema provisioning, `Suspended` skip + reactivation catch-up block, `Decommissioned` safe boundary stop, and `Adopting` baseline drift scan + history seeding without DDL.
-  - [ ] Enforce `Contract` phase launch gates: independent approval (`approved_by != published_by`), all `requires_sequence` dependencies satisfied across all in-scope tenants, and explicit assertion/integration confirming no old application version remains active.
+  - [x] Implement mid-run fleet rules: `include_new_tenants` late target enrollment vs baseline reference-schema provisioning, `Suspended` skip + reactivation catch-up block, `Decommissioned` safe boundary stop, and `Adopting` baseline drift scan + history seeding without DDL.
+  - [x] Enforce `Contract` phase launch gates: independent approval (`approved_by != published_by`), all `requires_sequence` dependencies satisfied across all in-scope tenants, and explicit assertion/integration confirming no old application version remains active.
 - **Planned files & code to create**
   - `src/TenantForge.Application/Tenants/TenantLifecycleService.cs` — onboarding, adoption, suspension, reactivation catch-up check, decommission.
   - `src/TenantForge.Application/Rollouts/RunCreationValidator.cs` — prerequisite & Contract-phase guard checks.
@@ -335,8 +335,8 @@ Goal: Deliver safe fleet rollout controls, circuit breakers, operator recovery A
 ### 4.3 Circuit Breaker & Adaptive Throttling `[Must]`/`[Could]` `Domain` `Application` `Worker` `Tests` `[I5]`
 
 - **What will be done**
-  - [ ] Implement sliding-window circuit breaker evaluating completed targets with minimum sample size, separating deterministic/drift failures from transient-exhausted failures, tripping immediately on canary deterministic failure (zero tolerance) or repeated identical `last_error_signature` across distinct tenants `[Must]`.
-  - [ ] Exclude `Quarantined` targets from normal breaker and run-completion math until operator action `[Must]`.
+  - [x] Implement sliding-window circuit breaker evaluating completed targets with minimum sample size, separating deterministic/drift failures from transient-exhausted failures, tripping immediately on canary deterministic failure (zero tolerance) or repeated identical `last_error_signature` across distinct tenants `[Must]`.
+  - [x] Exclude `Quarantined` targets from normal breaker and run-completion math until operator action `[Must]`.
   - [ ] Implement AIMD adaptive concurrency throttling adjusting effective parallelism on rising latency/contention `[Could]`.
 - **Planned files & code to create**
   - `src/TenantForge.Domain/Policies/CircuitBreakerEvaluator.cs`
@@ -349,8 +349,8 @@ Goal: Deliver safe fleet rollout controls, circuit breakers, operator recovery A
 ### 4.4 Operator Recovery Workflows & Global Kill Switch `[Must]` `Application` `Api` `Worker` `Tests` `[I8]`
 
 - **What will be done**
-  - [ ] Implement operator workflows: `PauseRun`, `ResumeRun` (re-evaluating canary, soak, approval, host, and dependency gates), `RetryTarget` (checking tenant history first), `QuarantineTarget`, `AbortRun` (forward-only drain, never rolling back applied tenants), and `AcceptRunExceptions`.
-  - [ ] Implement global kill switch state halting new claims immediately across all workers and draining/cancelling in-flight targets according to policy.
+  - [x] Implement operator workflows: `PauseRun`, `ResumeRun` (re-evaluating canary, soak, approval, host, and dependency gates), `RetryTarget` (checking tenant history first), `QuarantineTarget`, `AbortRun` (forward-only drain, never rolling back applied tenants), and `AcceptRunExceptions`.
+  - [x] Implement global kill switch state halting new claims immediately across all workers and draining/cancelling in-flight targets according to policy.
 - **Planned files & code to create**
   - `src/TenantForge.Application/Operations/` — `PauseRunHandler.cs`, `ResumeRunHandler.cs`, `AbortRunHandler.cs`, `RetryTargetHandler.cs`, `QuarantineTargetHandler.cs`, `KillSwitchService.cs`.
   - `src/TenantForge.Persistence/System/SystemControlRepository.cs` — global kill switch persistence checked by claims & heartbeats.
@@ -361,11 +361,11 @@ Goal: Deliver safe fleet rollout controls, circuit breakers, operator recovery A
 ### 4.5 Minimal API, Concurrency, RBAC & Audit Logging `[Must]` `Contracts` `Api` `Application` `Persistence` `Tests` `[I6][I7]`
 
 - **What will be done**
-  - [ ] Define versioned DTOs, commands, queries, and ProblemDetails responses in `TenantForge.Contracts`.
-  - [ ] Implement ASP.NET Core Minimal API endpoints with OpenAPI documentation for hosts, tenants, plans (publish/lint/approve), runs (create/dry-run/canary-approve/pause/resume/abort), targets (retry/quarantine), drift (list/scan/waive), and kill switch.
-  - [ ] Configure OIDC/JWT + CI workload identity authN and 5-role RBAC (`Viewer`, `Operator`, `Approver`, `Publisher`, `Admin`) plus four-eyes validation rejecting self-approval on `Contract` plans and `Blocking` drift waivers.
-  - [ ] Enforce `ETag` / `If-Match` optimistic concurrency on run/target updates, `Idempotency-Key` deduplication for mutating commands, rate limiting, and manifest payload size limits.
-  - [ ] Persist an append-only `audit_events` record in the **same transaction** as every operator or system mutation.
+  - [x] Define versioned DTOs, commands, queries, and ProblemDetails responses in `TenantForge.Contracts`.
+  - [x] Implement ASP.NET Core Minimal API endpoints with OpenAPI documentation for hosts, tenants, plans (publish/lint/approve), runs (create/dry-run/canary-approve/pause/resume/abort), targets (retry/quarantine), drift (list/scan/waive), and kill switch.
+  - [x] Configure OIDC/JWT + CI workload identity authN and 5-role RBAC (`Viewer`, `Operator`, `Approver`, `Publisher`, `Admin`) plus four-eyes validation rejecting self-approval on `Contract` plans and `Blocking` drift waivers.
+  - [x] Enforce `ETag` / `If-Match` optimistic concurrency on run/target updates, `Idempotency-Key` deduplication for mutating commands, rate limiting, and manifest payload size limits.
+  - [x] Persist an append-only `audit_events` record in the **same transaction** as every operator or system mutation.
 - **Planned files & code to create**
   - `src/TenantForge.Contracts/` — `Hosts/`, `Tenants/`, `Plans/`, `Runs/`, `Targets/`, `Drift/`, `Events/` DTOs.
   - `src/TenantForge.Api/Endpoints/` — `HostEndpoints.cs`, `TenantEndpoints.cs`, `PlanEndpoints.cs`, `RunEndpoints.cs`, `TargetEndpoints.cs`, `DriftEndpoints.cs`, `SystemEndpoints.cs`.
@@ -379,9 +379,9 @@ Goal: Deliver safe fleet rollout controls, circuit breakers, operator recovery A
 ### 4.6 `TenantForge.Cli` `[Must]` `Cli` `Tests`
 
 - **What will be done**
-  - [ ] Build the operator/CI CLI client invoking `TenantForge.Api` over HTTP using `TenantForge.Contracts` (`plan lint`, `plan publish`, `plan approve`, `run create`, `run dry-run`, `run status`, `run pause`, `run resume`, `run abort`, `target retry`, `target quarantine`, `drift list`, `drift waive`, `host pause`, `kill-switch`).
-  - [ ] Support OIDC/token auth, `If-Match` ETag passing, automatic `Idempotency-Key` generation on retries, and structured JSON/table output.
-  - [ ] Verify CLI has zero direct database references and never bypasses API RBAC/audit controls.
+  - [x] Build the operator/CI CLI client invoking `TenantForge.Api` over HTTP using `TenantForge.Contracts` (`plan lint`, `plan publish`, `plan approve`, `run create`, `run dry-run`, `run status`, `run pause`, `run resume`, `run abort`, `target retry`, `target quarantine`, `drift list`, `drift waive`, `host pause`, `kill-switch`).
+  - [x] Support OIDC/token auth, `If-Match` ETag passing, automatic `Idempotency-Key` generation on retries, and structured JSON/table output.
+  - [x] Verify CLI has zero direct database references and never bypasses API RBAC/audit controls.
 - **Planned files & code to create**
   - `src/TenantForge.Cli/Program.cs`
   - `src/TenantForge.Cli/Client/TenantForgeApiClient.cs`
@@ -399,9 +399,9 @@ Goal: Instrument production-grade telemetry, durable eventing, secret management
 ### 5.1 OpenTelemetry Metrics, Traces & Alerts `[Must]` `Api` `Worker` `Postgres` `Infra/Docs` `[I7]`
 
 - **What will be done**
-  - [ ] Instrument OTEL `ActivitySource` spans across API requests, claim, heartbeat, preflight, tenant execution, verification, and run gate transitions, propagating `correlation_id`.
-  - [ ] Instrument OTEL `Meter` metrics (`runs.active`, `targets.by_status`, `claims.total`, `reclaims.total`, `fenced_writes.zero_rows`, `tenant.lock_wait_ms`, `tenant.query_stall_ms`, `errors.by_class`, `breaker.trips`, `host.connections_used`) strictly excluding `tenant_id` / `slug` from metric labels (`[I7]`).
-  - [ ] Document alert rules/SLOs (e.g., `fenced_writes.zero_rows > 0`, breaker trip, Resource pause, sustained `55P03`, reclaimer backlog).
+  - [x] Instrument OTEL `ActivitySource` spans across API requests, claim, heartbeat, preflight, tenant execution, verification, and run gate transitions, propagating `correlation_id`.
+  - [x] Instrument OTEL `Meter` metrics (`runs.active`, `targets.by_status`, `claims.total`, `reclaims.total`, `fenced_writes.zero_rows`, `tenant.lock_wait_ms`, `tenant.query_stall_ms`, `errors.by_class`, `breaker.trips`, `host.connections_used`) strictly excluding `tenant_id` / `slug` from metric labels (`[I7]`).
+  - [x] Document alert rules/SLOs (e.g., `fenced_writes.zero_rows > 0`, breaker trip, Resource pause, sustained `55P03`, reclaimer backlog).
 - **Planned files & code to create**
   - `src/TenantForge.Application/Telemetry/TenantForgeTelemetry.cs` — centralized `ActivitySource` & `Meter` definitions with label-safety guards.
   - `src/TenantForge.Api/Telemetry/OpenTelemetryRegistration.cs` & `src/TenantForge.Worker/Telemetry/OpenTelemetryRegistration.cs`.
@@ -413,8 +413,8 @@ Goal: Instrument production-grade telemetry, durable eventing, secret management
 ### 5.2 Outbox Dispatcher, SSE Progress Stream & Webhooks `[Must]`/`[Should]`/`[Could]` `Persistence` `Api` `Worker` `Tests`
 
 - **What will be done**
-  - [ ] Write sanitized `outbox_messages` rows atomically inside control-plane state-transition transactions and implement an at-least-once background dispatcher polling `WHERE dispatched_at IS NULL` `[Should]`.
-  - [ ] Implement an API Server-Sent Events (SSE) endpoint streaming live run/target progress updates `[Must]`/`[Should]`.
+  - [x] Write sanitized `outbox_messages` rows atomically inside control-plane state-transition transactions and implement an at-least-once background dispatcher polling `WHERE dispatched_at IS NULL` `[Should]`.
+  - [x] Implement an API Server-Sent Events (SSE) endpoint streaming live run/target progress updates `[Must]`/`[Should]`.
   - [ ] If webhook delivery is added `[Could]`: enforce HTTPS-only, HMAC-SHA256 + timestamp signature, replay protection, allowlisted destinations, and SSRF IP/DNS-rebinding defenses.
 - **Planned files & code to create**
   - `src/TenantForge.Persistence/Outbox/OutboxWriter.cs` & `OutboxRepository.cs`.
@@ -428,8 +428,8 @@ Goal: Instrument production-grade telemetry, durable eventing, secret management
 ### 5.3 Secret Provider & Error/Telemetry Sanitization `[Must]` `Application` `Postgres` `Api` `Worker` `Tests` `[I7]`
 
 - **What will be done**
-  - [ ] Implement `ISecretProvider` resolving `tenants.connection_ref` to in-memory short-lived/dynamic database credentials at execution time, never caching to disk or logging connection strings.
-  - [ ] Implement `ISecretRedactor` and PostgreSQL exception sanitizer extracting only safe `SQLSTATE`, sanitized object names, and normalized error templates/signatures while stripping raw `DETAIL`, row PII (emails, tokens, values), SQL parameters, and credentials across `sanitized_error_message`, ProblemDetails, logs, traces, and outbox payloads.
+  - [x] Implement `ISecretProvider` resolving `tenants.connection_ref` to in-memory short-lived/dynamic database credentials at execution time, never caching to disk or logging connection strings.
+  - [x] Implement `ISecretRedactor` and PostgreSQL exception sanitizer extracting only safe `SQLSTATE`, sanitized object names, and normalized error templates/signatures while stripping raw `DETAIL`, row PII (emails, tokens, values), SQL parameters, and credentials across `sanitized_error_message`, ProblemDetails, logs, traces, and outbox payloads.
 - **Planned files & code to create**
   - `src/TenantForge.Application/Abstractions/ISecretProvider.cs` & `ISecretRedactor.cs`.
   - `src/TenantForge.Postgres/Secrets/EnvironmentOrVaultSecretProvider.cs`
@@ -442,8 +442,8 @@ Goal: Instrument production-grade telemetry, durable eventing, secret management
 ### 5.4 Least-Privilege Roles & Security Test Suite `[Must]` `Infra/Docs` `Tests` `[I6][I7]`
 
 - **What will be done**
-  - [ ] Author least-privilege PostgreSQL role SQL scripts & docs separating API, worker, publisher, operator, non-superuser tenant DDL role, and dedicated `pg_terminate_backend` ops role, plus network egress allowlist guidance.
-  - [ ] Build comprehensive security regression tests: hostile tenant slug/schema SQL injection attempts, PII-bearing `PostgresException` sanitization across DB/API/logs/events, **unique canary-secret scan** across all output surfaces, post-publish manifest tampering rejected at claim, RBAC + four-eyes self-approval rejection, and private/link-local IP webhook rejection (if webhooks exist).
+  - [x] Author least-privilege PostgreSQL role SQL scripts & docs separating API, worker, publisher, operator, non-superuser tenant DDL role, and dedicated `pg_terminate_backend` ops role, plus network egress allowlist guidance.
+  - [x] Build comprehensive security regression tests: hostile tenant slug/schema SQL injection attempts, PII-bearing `PostgresException` sanitization across DB/API/logs/events, **unique canary-secret scan** across all output surfaces, post-publish manifest tampering rejected at claim, RBAC + four-eyes self-approval rejection, and private/link-local IP webhook rejection (if webhooks exist).
 - **Planned files & code to create**
   - `infra/postgres/least-privilege-roles.sql` & `docs/architecture/postgres-privileges.md`.
   - `tests/TenantForge.Tests/Security/HostileIdentifierTests.cs`
@@ -462,8 +462,8 @@ Goal: Validate resilience under continuous fault injection, benchmark fleet beha
 ### 6.1 Nightly Chaos Suite & PostgreSQL Matrix `[Must]` `Tests` `Infra/Docs` `[I1]`–`[I8]`
 
 - **What will be done**
-  - [ ] Implement chaos test suite exercising Toxiproxy latency/disconnects, worker `SIGKILL` crashes mid-DDL and post-commit, primary DB restarts/failovers, orphan session accumulation, and connection-pool exhaustion across multiple worker replicas.
-  - [ ] Configure CI workflows running unit, property, and integration tests on every change across the PostgreSQL version matrix (PostgreSQL 16 oldest supported + newest stable) and scheduling the full chaos suite nightly and pre-release.
+  - [x] Implement chaos test suite exercising Toxiproxy latency/disconnects, worker `SIGKILL` crashes mid-DDL and post-commit, primary DB restarts/failovers, orphan session accumulation, and connection-pool exhaustion across multiple worker replicas.
+  - [x] Configure CI workflows running unit, property, and integration tests on every change across the PostgreSQL version matrix (PostgreSQL 16 oldest supported + newest stable) and scheduling the full chaos suite nightly and pre-release.
 - **Planned files & code to create**
   - `tests/TenantForge.Tests/Chaos/FleetChaosTests.cs` & `WorkerProcessKillTests.cs`.
   - `.github/workflows/ci.yml` — build, analyzers, format check, unit + property + integration matrix (PG 16 & latest stable).
@@ -474,7 +474,7 @@ Goal: Validate resilience under continuous fault injection, benchmark fleet beha
 ### 6.2 Performance Benchmarks & Stall Probes `[Must]` `Tests` `Infra/Docs` `[I4]`
 
 - **What will be done**
-  - [ ] Build repeatable benchmark harness migrating at least `200` tenant schemas across `4` worker replicas plus a representative `DatabasePerTenant` sample while concurrent application probe queries run continuously.
+  - [x] Build repeatable benchmark harness migrating at least `200` tenant schemas across `4` worker replicas plus a representative `DatabasePerTenant` sample while concurrent application probe queries run continuously.
   - [ ] Measure and export environment specs, dataset shape, concurrency settings, p50/p95 application-query stall, total duration, retry rate, lease reclaim time, throughput, and explicit limits (no unverified zero-downtime claims).
 - **Planned files & code to create**
   - `tests/TenantForge.Benchmarks/FleetMigrationBenchmark.cs` (and `ProbeLatencyTracker.cs`).
@@ -485,9 +485,9 @@ Goal: Validate resilience under continuous fault injection, benchmark fleet beha
 ### 6.3 Architecture Decision Records & Operational Docs `[Must]` `Infra/Docs`
 
 - **What will be done**
-  - [ ] Complete `ADR-000` through `ADR-011` following the template in [docs/decisions/README.md](../decisions/README.md), ensuring every `Accepted` ADR matches implemented code and tests.
-  - [ ] Update [docs/operations/runbook.md](../operations/runbook.md) with verified `TenantForge.Cli` / API commands for every operational state (`BlockedByLock`, `BlockedByDrift`, `Failed`, `Quarantined`, `Paused`, `CompletedWithExceptions`, zombie reclaim, host resource incident, abort, global kill switch).
-  - [ ] Write an end-to-end architecture walkthrough and finalize `README.md` with verified build, test, and local Compose demo instructions.
+  - [x] Complete `ADR-000` through `ADR-011` following the template in [docs/decisions/README.md](../decisions/README.md), ensuring every `Accepted` ADR matches implemented code and tests.
+  - [x] Update [docs/operations/runbook.md](../operations/runbook.md) with verified `TenantForge.Cli` / API commands for every operational state (`BlockedByLock`, `BlockedByDrift`, `Failed`, `Quarantined`, `Paused`, `CompletedWithExceptions`, zombie reclaim, host resource incident, abort, global kill switch).
+  - [x] Write an end-to-end architecture walkthrough and finalize `README.md` with verified build, test, and local Compose demo instructions.
 - **Planned files & code to create**
   - `docs/decisions/ADR-000-positioning.md` through `docs/decisions/ADR-011-isolation-and-connections.md` (12 ADR files).
   - `docs/architecture/walkthrough.md` — step-by-step code & data-flow walkthrough.
@@ -500,7 +500,7 @@ Goal: Validate resilience under continuous fault injection, benchmark fleet beha
 
 - **What will be done**
   - [ ] Execute full validation (`dotnet format --verify-no-changes`, build with analyzers, unit/property/integration/security/chaos suites) and verify cold Docker Compose boot without manual repair.
-  - [ ] Audit traceability of invariants `I1`–`I8` to passing tests, lock-stall probe evidence, zero canary-secret findings, immutable/linted plans, benchmark artifacts, `ADR-000`–`ADR-011`, and runbook completeness against [definition-of-done.md](definition-of-done.md).
+  - [x] Audit traceability of invariants `I1`–`I8` to passing tests, lock-stall probe evidence, zero canary-secret findings, immutable/linted plans, benchmark artifacts, `ADR-000`–`ADR-011`, and runbook completeness against [definition-of-done.md](definition-of-done.md).
 - **Planned files & code to create**
   - `docs/development/acceptance-report.md` (or release checklist artifact recording exact command outputs, invariant-to-test matrix, and benchmark summary).
 - **System impact & effect**
