@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TenantForge.Api/TenantForge.Api.csproj" />
+    <Project Path="src/TenantForge.Application/TenantForge.Application.csproj" />
+    <Project Path="src/TenantForge.Cli/TenantForge.Cli.csproj" />
+    <Project Path="src/TenantForge.Contracts/TenantForge.Contracts.csproj" />
+    <Project Path="src/TenantForge.Domain/TenantForge.Domain.csproj" />
+    <Project Path="src/TenantForge.Persistence/TenantForge.Persistence.csproj" />
+    <Project Path="src/TenantForge.Postgres/TenantForge.Postgres.csproj" />
+    <Project Path="src/TenantForge.Worker/TenantForge.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TenantForge.Tests/TenantForge.Tests.csproj" />
+  </Folder>
+</Solution>

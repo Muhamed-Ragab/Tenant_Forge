@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TenantForge.Application\TenantForge.Application.csproj" />
+    <ProjectReference Include="..\TenantForge.Persistence\TenantForge.Persistence.csproj" />
+    <ProjectReference Include="..\TenantForge.Postgres\TenantForge.Postgres.csproj" />
+    <ProjectReference Include="..\TenantForge.Contracts\TenantForge.Contracts.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
