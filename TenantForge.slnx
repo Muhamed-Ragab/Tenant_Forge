@@ -10,6 +10,7 @@
     <Project Path="src/TenantForge.Worker/TenantForge.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TenantForge.Benchmarks/TenantForge.Benchmarks.csproj" />
     <Project Path="tests/TenantForge.Tests/TenantForge.Tests.csproj" />
   </Folder>
 </Solution>

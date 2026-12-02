@@ -1,0 +1,21 @@
+name: Nightly Chaos Suite
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  chaos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore TenantForge.slnx
+      - name: Build
+        run: dotnet build TenantForge.slnx --no-restore --configuration Release
+      - name: Run Chaos Suite
+        run: dotnet test TenantForge.slnx --no-build --configuration Release --filter "Category=Chaos" --verbosity normal
