@@ -1,4 +1,4 @@
-﻿namespace TenantForge.Tests;
+namespace TenantForge.Tests;
 
 public class UnitTest1
 {

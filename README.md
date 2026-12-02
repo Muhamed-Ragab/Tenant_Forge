@@ -116,15 +116,32 @@ See [roadmap](docs/development/roadmap.md) and [definition of done](docs/develop
 
 ## Local development
 
-The exact commands depend on the checked-in solution and compose files. Do not copy guessed commands into automation. Once the repository contains the solution and compose manifest, document and verify commands here.
+Prerequisites: [.NET 10 SDK](https://dotnet.microsoft.com/) and Docker (for Compose and Testcontainers integration tests).
 
-Expected local infrastructure:
-
-- Control-plane PostgreSQL.
-- At least two tenant database hosts (or isolated tenant databases/schemas).
-- Multiple worker replicas.
-- Toxiproxy for fault injection.
-- Telemetry viewer.
+1. **Copy local environment defaults (optional):**
+   ```bash
+   cp .env.example .env
+   ```
+2. **Start local infrastructure** (`control-db`, `tenant-host-a`, `tenant-host-b`, `toxiproxy`, and `otel-viewer`):
+   ```bash
+   docker compose up -d
+   docker compose ps
+   ```
+   - `control-db`: `localhost:5432`
+   - `tenant-host-a`: `localhost:5433` (pre-seeded schemas: `tenant_alpha`, `tenant_beta`, `tenant_gamma`)
+   - `tenant-host-b`: `localhost:5434` (pre-seeded schemas: `tenant_alpha`, `tenant_beta`, `tenant_gamma`)
+   - `toxiproxy` API: `http://localhost:8474`
+   - `otel-viewer` (Aspire Dashboard): `http://localhost:18888` (OTLP gRPC `4317`, HTTP `4318`)
+3. **Restore, build, and run tests:**
+   ```bash
+   dotnet restore --use-lock-file
+   dotnet build --no-restore
+   dotnet test --no-build
+   ```
+4. **Tear down local infrastructure:**
+   ```bash
+   docker compose down -v
+   ```
 
 ## Documentation map
 

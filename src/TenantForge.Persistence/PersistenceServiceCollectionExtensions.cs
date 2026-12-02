@@ -13,7 +13,7 @@ public static class PersistenceServiceCollectionExtensions
         var providerValue = configuration[$"{PersistenceOptions.SectionName}:Provider"];
         var provider = DatabaseProvider.PostgreSQL;
         if (!string.IsNullOrWhiteSpace(providerValue) &&
-            !Enum.TryParse<DatabaseProvider>(providerValue, ignoreCase: true, out provider))
+            !Enum.TryParse(providerValue, ignoreCase: true, out provider))
         {
             throw new InvalidOperationException($"Unsupported database provider: '{providerValue}'.");
         }
