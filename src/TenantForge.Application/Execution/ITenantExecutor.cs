@@ -7,7 +7,9 @@ public enum TenantExecutionOutcome
     LockContention,
     ChecksumMismatch,
     TransientFailure,
-    DeterministicFailure
+    DeterministicFailure,
+    ConfigFailure,
+    ResourceFailure
 }
 
 public sealed record TenantExecutionRequest(

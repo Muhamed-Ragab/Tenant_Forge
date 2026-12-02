@@ -3,7 +3,11 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
+using TenantForge.Application.Abstractions;
 using TenantForge.Application.Execution;
+using TenantForge.Application.Security;
+using TenantForge.Domain.Enums;
+using TenantForge.Postgres.Errors;
 using TenantForge.Postgres.History;
 using TenantForge.Postgres.Identifiers;
 
@@ -13,10 +17,14 @@ namespace TenantForge.Postgres.Execution;
 /// Executes a transactional migration plan following the 9-step safe execution protocol
 /// (Invariants I1, I2, I4).
 /// </summary>
-public sealed class TenantTransactionalExecutor : ITenantExecutor
+public sealed class TenantTransactionalExecutor(
+    ISqlStateClassifier? sqlStateClassifier = null,
+    ISecretRedactor? secretRedactor = null) : ITenantExecutor
 {
     private const string TransactionalStepKey = "*";
     private readonly TenantHistoryRepository _historyRepository = new();
+    private readonly ISqlStateClassifier _sqlStateClassifier = sqlStateClassifier ?? new PostgresSqlStateClassifier();
+    private readonly ISecretRedactor? _secretRedactor = secretRedactor;
 
     public async Task<TenantExecutionResult> ExecuteTransactionalAsync(
         TenantExecutionRequest request,
@@ -122,12 +130,27 @@ public sealed class TenantTransactionalExecutor : ITenantExecutor
             await SafeRollbackAsync(transaction).ConfigureAwait(false);
 
             var outcome = ClassifyPostgresException(ex.SqlState);
-            var sanitized = $"PostgreSQL error {ex.SqlState}: {ex.MessageText}";
+            var sanitized = _secretRedactor is not null
+                ? _secretRedactor.SanitizePostgresError(ex.SqlState, ex.MessageText)
+                : $"PostgreSQL error {ex.SqlState}";
 
             return new TenantExecutionResult(
                 outcome,
                 SqlState: ex.SqlState,
                 SanitizedError: sanitized,
+                ObservedLockTimeout: observedLockTimeout,
+                ObservedStatementTimeout: observedStatementTimeout,
+                ObservedIdleTimeout: observedIdleTimeout,
+                Duration: stopwatch.Elapsed);
+        }
+        catch (NpgsqlException)
+        {
+            await SafeRollbackAsync(transaction).ConfigureAwait(false);
+
+            return new TenantExecutionResult(
+                TenantExecutionOutcome.TransientFailure,
+                SqlState: "08000",
+                SanitizedError: "Transient PostgreSQL connection or transport error.",
                 ObservedLockTimeout: observedLockTimeout,
                 ObservedStatementTimeout: observedStatementTimeout,
                 ObservedIdleTimeout: observedIdleTimeout,
@@ -146,7 +169,7 @@ public sealed class TenantTransactionalExecutor : ITenantExecutor
         var stmtMs = Math.Max(1, (int)Math.Ceiling(request.StatementTimeout.TotalMilliseconds));
         var idleMs = Math.Max(1, (int)Math.Ceiling(request.IdleInTransactionTimeout.TotalMilliseconds));
 
-        var appName = BuildApplicationName(request.RunId, request.TargetId, request.LeaseEpoch);
+        var appName = PostgresOrphanSessionTerminator.FormatApplicationName(request.AttemptId);
 
         // Numeric timeout literals are validated positive integers; search_path uses PostgresIdentifierQuoter.
         var setupSql = string.Create(
@@ -188,15 +211,6 @@ public sealed class TenantTransactionalExecutor : ITenantExecutor
         return acquired is true;
     }
 
-    private static string BuildApplicationName(Guid runId, Guid targetId, long leaseEpoch)
-    {
-        var full = string.Create(
-            CultureInfo.InvariantCulture,
-            $"tf:{runId:N}:{targetId:N}:{leaseEpoch}");
-
-        return full.Length <= 63 ? full : full[..63];
-    }
-
     private static string ComputeStatementsHash(IReadOnlyList<string> statements)
     {
         var joined = string.Join("\n--stmt--\n", statements);
@@ -204,13 +218,21 @@ public sealed class TenantTransactionalExecutor : ITenantExecutor
         return Convert.ToHexStringLower(hash);
     }
 
-    private static TenantExecutionOutcome ClassifyPostgresException(string sqlState) => sqlState switch
+    private TenantExecutionOutcome ClassifyPostgresException(string sqlState)
     {
-        "55P03" => TenantExecutionOutcome.LockContention,
-        "40P01" or "40001" or "57014" or "57P01" or "57P02" or "57P03" or "53300" => TenantExecutionOutcome.TransientFailure,
-        _ when sqlState.StartsWith("08", StringComparison.Ordinal) => TenantExecutionOutcome.TransientFailure,
-        _ => TenantExecutionOutcome.DeterministicFailure
-    };
+        if (string.Equals(sqlState, "55P03", StringComparison.Ordinal))
+        {
+            return TenantExecutionOutcome.LockContention;
+        }
+
+        return _sqlStateClassifier.Classify(sqlState) switch
+        {
+            ErrorClass.Transient => TenantExecutionOutcome.TransientFailure,
+            ErrorClass.Config => TenantExecutionOutcome.ConfigFailure,
+            ErrorClass.Resource => TenantExecutionOutcome.ResourceFailure,
+            _ => TenantExecutionOutcome.DeterministicFailure
+        };
+    }
 
     private static async Task SafeRollbackAsync(NpgsqlTransaction transaction)
     {
