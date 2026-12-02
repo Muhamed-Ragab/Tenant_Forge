@@ -24,7 +24,8 @@ public static class PersistenceServiceCollectionExtensions
             ?? throw new InvalidOperationException("ConnectionStrings:ControlPlane is not configured.");
 
         services.AddSingleton(options);
-        services.AddDbContext<ControlPlaneDbContext>(db =>
+
+        void ConfigureDb(DbContextOptionsBuilder db)
         {
             switch (options.Provider)
             {
@@ -40,7 +41,10 @@ public static class PersistenceServiceCollectionExtensions
                 default:
                     throw new InvalidOperationException($"Unsupported database provider: {options.Provider}");
             }
-        });
+        }
+
+        services.AddDbContext<ControlPlaneDbContext>(ConfigureDb, optionsLifetime: ServiceLifetime.Singleton);
+        services.AddDbContextFactory<ControlPlaneDbContext>(ConfigureDb, ServiceLifetime.Singleton);
 
         return services;
     }
