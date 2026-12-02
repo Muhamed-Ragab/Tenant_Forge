@@ -57,6 +57,7 @@ If the repository layout differs, document the actual layout and propose a delib
 ## Coding and testing conventions
 
 - Prefer explicit, cohesive types and small methods over generic frameworks.
+- Organize `TenantForge.Api` using Minimal APIs grouped by feature in `Endpoints/<Feature>Endpoints.cs` via `IEndpointRouteBuilder` extension methods; never define route handlers inline in `Program.cs`. Use `TypedResults` for responses and `ProblemDetails` for errors.
 - Keep worker hot paths direct; avoid mediator indirection in claim/heartbeat/execute.
 - Use async APIs and propagate `CancellationToken` through I/O and execution.
 - Do not use `DateTime.UtcNow` in domain logic; inject/use `TimeProvider`.

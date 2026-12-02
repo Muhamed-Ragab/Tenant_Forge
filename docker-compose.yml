@@ -1,0 +1,101 @@
+services:
+  control-db:
+    image: postgres:16-alpine
+    container_name: tenantforge-control-db
+    environment:
+      POSTGRES_DB: ${CONTROL_DB_NAME:-tenantforge_control}
+      POSTGRES_USER: ${CONTROL_DB_USER:-tenantforge}
+      POSTGRES_PASSWORD: ${CONTROL_DB_PASSWORD:-tenantforge_dev_pw}
+    ports:
+      - "${CONTROL_DB_PORT:-5432}:5432"
+    volumes:
+      - control_db_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-control-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CONTROL_DB_USER:-tenantforge} -d ${CONTROL_DB_NAME:-tenantforge_control}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - tenantforge-net
+
+  tenant-host-a:
+    image: postgres:16-alpine
+    container_name: tenantforge-tenant-host-a
+    environment:
+      POSTGRES_DB: ${TENANT_DB_NAME:-tenantforge_tenants}
+      POSTGRES_USER: ${TENANT_DB_USER:-tenantforge}
+      POSTGRES_PASSWORD: ${TENANT_DB_PASSWORD:-tenantforge_dev_pw}
+    ports:
+      - "${TENANT_HOST_A_PORT:-5433}:5432"
+    volumes:
+      - tenant_host_a_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-tenant-hosts.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TENANT_DB_USER:-tenantforge} -d ${TENANT_DB_NAME:-tenantforge_tenants}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - tenantforge-net
+
+  tenant-host-b:
+    image: postgres:16-alpine
+    container_name: tenantforge-tenant-host-b
+    environment:
+      POSTGRES_DB: ${TENANT_DB_NAME:-tenantforge_tenants}
+      POSTGRES_USER: ${TENANT_DB_USER:-tenantforge}
+      POSTGRES_PASSWORD: ${TENANT_DB_PASSWORD:-tenantforge_dev_pw}
+    ports:
+      - "${TENANT_HOST_B_PORT:-5434}:5432"
+    volumes:
+      - tenant_host_b_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-tenant-hosts.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TENANT_DB_USER:-tenantforge} -d ${TENANT_DB_NAME:-tenantforge_tenants}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - tenantforge-net
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: tenantforge-toxiproxy
+    ports:
+      - "${TOXIPROXY_API_PORT:-8474}:8474"
+      - "15433:15433"
+      - "15434:15434"
+    depends_on:
+      tenant-host-a:
+        condition: service_healthy
+      tenant-host-b:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/toxiproxy-cli", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - tenantforge-net
+
+  otel-viewer:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:latest
+    container_name: tenantforge-otel-viewer
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "${OTEL_UI_PORT:-18888}:18888"
+      - "${OTEL_GRPC_PORT:-4317}:18889"
+      - "${OTEL_HTTP_PORT:-4318}:18890"
+    networks:
+      - tenantforge-net
+
+volumes:
+  control_db_data:
+  tenant_host_a_data:
+  tenant_host_b_data:
+
+networks:
+  tenantforge-net:
+    driver: bridge

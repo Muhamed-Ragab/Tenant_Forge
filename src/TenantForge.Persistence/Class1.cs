@@ -1,4 +1,4 @@
-﻿namespace TenantForge.Persistence;
+namespace TenantForge.Persistence;
 
 public class Class1
 {

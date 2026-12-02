@@ -5,10 +5,9 @@
     <ProjectReference Include="..\TenantForge.Contracts\TenantForge.Contracts.csproj" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="..\TenantForge.Domain\BannedSymbols.txt" Link="BannedSymbols.txt" />
+  </ItemGroup>
 
 </Project>

@@ -1,4 +1,4 @@
-﻿namespace TenantForge.Domain;
+namespace TenantForge.Domain;
 
 public class Class1
 {

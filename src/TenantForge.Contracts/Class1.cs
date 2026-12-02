@@ -1,4 +1,4 @@
-﻿namespace TenantForge.Contracts;
+namespace TenantForge.Contracts;
 
 public class Class1
 {
