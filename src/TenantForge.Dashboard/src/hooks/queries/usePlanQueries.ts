@@ -18,7 +18,8 @@ export function usePlans() {
   const api = useApiClient();
   return useQuery({
     queryKey: ["plans"],
-    queryFn: async () => unwrap(await api.GET("/api/v1/plans")),
+    queryFn: async () =>
+      (unwrap(await api.GET("/api/v1/plans")) as unknown as { items: components["schemas"]["PlanSummaryDto"][] }).items,
   });
 }
 

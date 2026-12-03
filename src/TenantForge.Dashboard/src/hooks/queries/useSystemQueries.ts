@@ -59,7 +59,8 @@ export function useTenants() {
   const api = useApiClient();
   return useQuery({
     queryKey: ["tenants"],
-    queryFn: async () => unwrap(await api.GET("/api/v1/tenants")),
+    queryFn: async () =>
+      (unwrap(await api.GET("/api/v1/tenants")) as unknown as { items: TenantSummaryDto[] }).items,
   });
 }
 
@@ -126,6 +127,7 @@ export function useAuditEvents() {
   const api = useApiClient();
   return useQuery({
     queryKey: ["audit-events"],
-    queryFn: async () => unwrap(await api.GET("/api/v1/audit-events")),
+    queryFn: async () =>
+      (unwrap(await api.GET("/api/v1/audit-events")) as unknown as { items: components["schemas"]["AuditEventDto"][] }).items,
   });
 }

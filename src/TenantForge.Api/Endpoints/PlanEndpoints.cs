@@ -34,10 +34,15 @@ public static class PlanEndpoints
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<PlanSummaryDto>>> ListPlans(
+    private static async Task<Ok<PagedResult<PlanSummaryDto>>> ListPlans(
         ControlPlaneDbContext db,
-        CancellationToken ct)
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
     {
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
+
         var approvedPlanIds = await db.PlanApprovals
             .AsNoTracking()
             .Select(a => a.PlanId)
@@ -47,10 +52,11 @@ public static class PlanEndpoints
 
         var approvedSet = approvedPlanIds.ToHashSet();
 
-        var plans = await db.MigrationPlans
-            .AsNoTracking()
-            .OrderByDescending(p => p.Sequence)
-            .Take(100)
+        var query = db.MigrationPlans.AsNoTracking().OrderByDescending(p => p.Sequence);
+        var totalCount = await query.CountAsync(ct).ConfigureAwait(false);
+        var plans = await query
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
@@ -72,7 +78,7 @@ public static class PlanEndpoints
                 lint?.EstimatedLockRisk.ToString() ?? "Unknown");
         }).ToList();
 
-        return TypedResults.Ok<IReadOnlyList<PlanSummaryDto>>(result);
+        return TypedResults.Ok(PagedResult<PlanSummaryDto>.Create(result, normalizedPage, normalizedPageSize, totalCount));
     }
 
     private static async Task<Results<Ok<PlanDetailDto>, NotFound>> GetPlan(

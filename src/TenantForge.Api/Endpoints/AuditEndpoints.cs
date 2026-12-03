@@ -16,10 +16,15 @@ public static class AuditEndpoints
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<AuditEventDto>>> ListAuditEvents(
+    private static async Task<Ok<PagedResult<AuditEventDto>>> ListAuditEvents(
         ControlPlaneDbContext db,
-        CancellationToken ct)
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
     {
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
+
         var raw = await db.AuditEvents
             .AsNoTracking()
             .Select(e => new AuditEventDto(
@@ -35,11 +40,12 @@ public static class AuditEndpoints
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        var events = raw
-            .OrderByDescending(e => e.OccurredAt)
-            .Take(100)
+        var ordered = raw.OrderByDescending(e => e.OccurredAt).ToList();
+        var items = ordered
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .ToList();
 
-        return TypedResults.Ok<IReadOnlyList<AuditEventDto>>(events);
+        return TypedResults.Ok(PagedResult<AuditEventDto>.Create(items, normalizedPage, normalizedPageSize, ordered.Count));
     }
 }

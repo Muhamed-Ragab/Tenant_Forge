@@ -61,6 +61,22 @@ public sealed record WaiveDriftRequest(
     DateTimeOffset ExpiresAt,
     string? ApprovedBy);
 
+public sealed record PagedResult<T>(
+    IReadOnlyList<T> Items,
+    int Page,
+    int PageSize,
+    int TotalCount,
+    int TotalPages)
+{
+    public static PagedResult<T> Create(IReadOnlyList<T> items, int page, int pageSize, int totalCount)
+    {
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)normalizedPageSize);
+        return new PagedResult<T>(items, normalizedPage, normalizedPageSize, totalCount, totalPages);
+    }
+}
+
 public sealed record DriftScanResultDto(
     int TenantsScanned,
     int NewFindingsCount,

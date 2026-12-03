@@ -26,10 +26,15 @@ public static class DriftEndpoints
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<DriftFindingDto>>> ListDriftFindings(
+    private static async Task<Ok<PagedResult<DriftFindingDto>>> ListDriftFindings(
         ControlPlaneDbContext db,
-        CancellationToken ct)
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
     {
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
+
         var raw = await db.DriftFindings
             .AsNoTracking()
             .Select(d => new
@@ -47,13 +52,13 @@ public static class DriftEndpoints
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        var list = raw
-            .OrderByDescending(x => x.DetectedAt)
-            .Take(100)
-            .Select(x => x.Dto)
+        var ordered = raw.OrderByDescending(x => x.DetectedAt).Select(x => x.Dto).ToList();
+        var items = ordered
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .ToList();
 
-        return TypedResults.Ok<IReadOnlyList<DriftFindingDto>>(list);
+        return TypedResults.Ok(PagedResult<DriftFindingDto>.Create(items, normalizedPage, normalizedPageSize, ordered.Count));
     }
 
     private static async Task<Results<Ok<DriftFindingDto>, ProblemHttpResult>> WaiveDriftFinding(

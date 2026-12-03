@@ -23,11 +23,20 @@ public static class HostEndpoints
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<HostDto>>> ListHosts(ControlPlaneDbContext db, CancellationToken ct)
+    private static async Task<Ok<PagedResult<HostDto>>> ListHosts(
+        ControlPlaneDbContext db,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
     {
-        var hosts = await db.DbHosts
-            .AsNoTracking()
-            .OrderBy(h => h.HostKey)
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
+
+        var query = db.DbHosts.AsNoTracking().OrderBy(h => h.HostKey);
+        var totalCount = await query.CountAsync(ct).ConfigureAwait(false);
+        var items = await query
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .Select(h => new HostDto(
                 h.HostKey.Value,
                 h.MaxConcurrentMigrations,
@@ -37,7 +46,7 @@ public static class HostEndpoints
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return TypedResults.Ok<IReadOnlyList<HostDto>>(hosts);
+        return TypedResults.Ok(PagedResult<HostDto>.Create(items, normalizedPage, normalizedPageSize, totalCount));
     }
 
     private static async Task<Results<Created<HostDto>, ProblemHttpResult>> RegisterHost(

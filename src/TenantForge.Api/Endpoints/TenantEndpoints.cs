@@ -24,14 +24,20 @@ public static class TenantEndpoints
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<TenantSummaryDto>>> ListTenants(
+    private static async Task<Ok<PagedResult<TenantSummaryDto>>> ListTenants(
         ControlPlaneDbContext db,
-        CancellationToken ct)
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
     {
-        var tenants = await db.Tenants
-            .AsNoTracking()
-            .OrderBy(t => t.Slug)
-            .Take(200)
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
+
+        var query = db.Tenants.AsNoTracking().OrderBy(t => t.Slug);
+        var totalCount = await query.CountAsync(ct).ConfigureAwait(false);
+        var items = await query
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .Select(t => new TenantSummaryDto(
                 t.Id.Value,
                 t.Slug.Value,
@@ -45,7 +51,7 @@ public static class TenantEndpoints
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return TypedResults.Ok<IReadOnlyList<TenantSummaryDto>>(tenants);
+        return TypedResults.Ok(PagedResult<TenantSummaryDto>.Create(items, normalizedPage, normalizedPageSize, totalCount));
     }
 
     private static async Task<Results<Created<TenantSummaryDto>, ProblemHttpResult>> RegisterTenant(

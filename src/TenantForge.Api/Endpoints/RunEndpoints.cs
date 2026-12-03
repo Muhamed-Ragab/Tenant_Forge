@@ -35,21 +35,31 @@ public static class RunEndpoints
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<RunStatusDto>>> ListRuns(
+    private static async Task<Ok<PagedResult<RunStatusDto>>> ListRuns(
         ControlPlaneDbContext db,
-        CancellationToken ct)
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
     {
-        var runs = (await db.MigrationRuns
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
+
+        var allRuns = (await db.MigrationRuns
             .AsNoTracking()
             .ToListAsync(ct)
             .ConfigureAwait(false))
             .OrderByDescending(r => r.CreatedAt)
-            .Take(50)
+            .ToList();
+
+        var totalCount = allRuns.Count;
+        var runs = allRuns
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .ToList();
 
         if (runs.Count == 0)
         {
-            return TypedResults.Ok<IReadOnlyList<RunStatusDto>>([]);
+            return TypedResults.Ok(PagedResult<RunStatusDto>.Create([], normalizedPage, normalizedPageSize, totalCount));
         }
 
         var runIds = runs.Select(r => r.Id).ToList();
@@ -83,14 +93,18 @@ public static class RunEndpoints
                 CountOf(TargetStatus.Quarantined));
         }).ToList();
 
-        return TypedResults.Ok<IReadOnlyList<RunStatusDto>>(result);
+        return TypedResults.Ok(PagedResult<RunStatusDto>.Create(result, normalizedPage, normalizedPageSize, totalCount));
     }
 
-    private static async Task<Results<Ok<IReadOnlyList<RunTargetDto>>, NotFound>> ListRunTargets(
+    private static async Task<Results<Ok<PagedResult<RunTargetDto>>, NotFound>> ListRunTargets(
         Guid runId,
         ControlPlaneDbContext db,
-        CancellationToken ct)
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
     {
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, 200);
         if (runId == Guid.Empty)
         {
             return TypedResults.NotFound();
@@ -103,7 +117,7 @@ public static class RunEndpoints
             return TypedResults.NotFound();
         }
 
-        var targets = await (
+        var query =
             from target in db.TenantMigrationTargets.AsNoTracking()
             join tenant in db.Tenants.AsNoTracking() on target.TenantId equals tenant.Id
             where target.MigrationRunId == id
@@ -124,11 +138,16 @@ public static class RunEndpoints
                 target.SanitizedErrorMessage,
                 target.StartedAt,
                 target.CompletedAt,
-                target.UpdatedAt))
+                target.UpdatedAt);
+
+        var totalCount = await query.CountAsync(ct).ConfigureAwait(false);
+        var targets = await query
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return TypedResults.Ok<IReadOnlyList<RunTargetDto>>(targets);
+        return TypedResults.Ok(PagedResult<RunTargetDto>.Create(targets, normalizedPage, normalizedPageSize, totalCount));
     }
 
     private static async Task<Results<Created<RunStatusDto>, ProblemHttpResult>> CreateRun(

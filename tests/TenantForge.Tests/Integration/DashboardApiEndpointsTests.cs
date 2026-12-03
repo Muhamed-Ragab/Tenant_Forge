@@ -173,32 +173,32 @@ public sealed class DashboardApiEndpointsTests : IAsyncLifetime
         var plansResp = await _client.GetAsync("/api/v1/plans");
         var plansBody = await plansResp.Content.ReadAsStringAsync();
         Assert.True(plansResp.IsSuccessStatusCode, $"GET /api/v1/plans failed: {plansResp.StatusCode} {plansBody}");
-        var plans = JsonSerializer.Deserialize<List<PlanSummaryDto>>(plansBody, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var plans = JsonSerializer.Deserialize<PagedResult<PlanSummaryDto>>(plansBody, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(plans);
-        Assert.Single(plans);
-        Assert.Equal("2026.12.01.1", plans[0].Version);
+        Assert.Single(plans.Items);
+        Assert.Equal("2026.12.01.1", plans.Items[0].Version);
 
-        var runs = await _client.GetFromJsonAsync<List<RunStatusDto>>("/api/v1/runs");
+        var runs = await _client.GetFromJsonAsync<PagedResult<RunStatusDto>>("/api/v1/runs");
         Assert.NotNull(runs);
-        Assert.Single(runs);
-        Assert.Equal(1, runs[0].TotalTargets);
+        Assert.Single(runs.Items);
+        Assert.Equal(1, runs.Items[0].TotalTargets);
 
-        var targets = await _client.GetFromJsonAsync<List<RunTargetDto>>($"/api/v1/runs/{runs[0].RunId}/targets");
+        var targets = await _client.GetFromJsonAsync<PagedResult<RunTargetDto>>($"/api/v1/runs/{runs.Items[0].RunId}/targets");
         Assert.NotNull(targets);
-        Assert.Single(targets);
-        Assert.Equal("acme-alpha", targets[0].TenantSlug);
+        Assert.Single(targets.Items);
+        Assert.Equal("acme-alpha", targets.Items[0].TenantSlug);
 
         var tenantsRaw = await _client.GetStringAsync("/api/v1/tenants");
         Assert.DoesNotContain("acme-secret-ref", tenantsRaw, StringComparison.OrdinalIgnoreCase);
-        var tenants = JsonSerializer.Deserialize<List<TenantSummaryDto>>(tenantsRaw, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var tenants = JsonSerializer.Deserialize<PagedResult<TenantSummaryDto>>(tenantsRaw, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(tenants);
-        Assert.Single(tenants);
-        Assert.Equal("acme-alpha", tenants[0].Slug);
+        Assert.Single(tenants.Items);
+        Assert.Equal("acme-alpha", tenants.Items[0].Slug);
 
-        var audit = await _client.GetFromJsonAsync<List<AuditEventDto>>("/api/v1/audit-events");
+        var audit = await _client.GetFromJsonAsync<PagedResult<AuditEventDto>>("/api/v1/audit-events");
         Assert.NotNull(audit);
-        Assert.Single(audit);
-        Assert.Equal("RunCreated", audit[0].Action);
+        Assert.Single(audit.Items);
+        Assert.Equal("RunCreated", audit.Items[0].Action);
     }
 
     [Fact]

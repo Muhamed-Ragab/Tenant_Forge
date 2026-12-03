@@ -18,7 +18,8 @@ export function useDriftFindings() {
   const api = useApiClient();
   return useQuery({
     queryKey: ["drift"],
-    queryFn: async () => unwrap(await api.GET("/api/v1/drift")),
+    queryFn: async () =>
+      (unwrap(await api.GET("/api/v1/drift")) as unknown as { items: DriftFindingDto[] }).items,
   });
 }
 
@@ -74,7 +75,8 @@ export function useHosts() {
   const api = useApiClient();
   return useQuery({
     queryKey: ["hosts"],
-    queryFn: async () => unwrap(await api.GET("/api/v1/hosts")),
+    queryFn: async () =>
+      (unwrap(await api.GET("/api/v1/hosts")) as unknown as { items: HostDto[] }).items,
   });
 }
 

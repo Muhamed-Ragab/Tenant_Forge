@@ -11,7 +11,8 @@ export function useRuns() {
   const api = useApiClient();
   return useQuery({
     queryKey: ["runs"],
-    queryFn: async () => unwrap(await api.GET("/api/v1/runs")),
+    queryFn: async () =>
+      (unwrap(await api.GET("/api/v1/runs")) as unknown as { items: components["schemas"]["RunStatusDto"][] }).items,
     refetchInterval: 5_000,
   });
 }
@@ -37,11 +38,11 @@ export function useRunTargets(runId: string | undefined) {
     queryKey: ["run-targets", runId],
     enabled: Boolean(runId),
     queryFn: async () =>
-      unwrap(
+      (unwrap(
         await api.GET("/api/v1/runs/{runId}/targets", {
           params: { path: { runId: runId! } },
         })
-      ),
+      ) as unknown as { items: components["schemas"]["RunTargetDto"][] }).items,
     refetchInterval: 5_000,
   });
 }
