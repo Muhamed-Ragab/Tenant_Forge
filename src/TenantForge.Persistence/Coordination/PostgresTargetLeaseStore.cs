@@ -10,8 +10,12 @@ namespace TenantForge.Persistence.Coordination;
 /// <c>ExecuteUpdateAsync</c> for epoch-fenced mutations, and <c>FOR UPDATE SKIP LOCKED</c> with canonical
 /// lock ordering (<c>migration_runs</c> -> <c>db_hosts</c>) for atomic claims (Invariants I2, I3).
 /// </summary>
-public sealed class PostgresTargetLeaseStore(IDbContextFactory<ControlPlaneDbContext> dbContextFactory) : ITargetLeaseStore
+public sealed class PostgresTargetLeaseStore(
+    IDbContextFactory<ControlPlaneDbContext> dbContextFactory,
+    TimeProvider? timeProvider = null) : ITargetLeaseStore
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     private static readonly TargetStatus[] InFlightStatuses =
     [
         TargetStatus.PreflightChecking,
@@ -29,53 +33,11 @@ public sealed class PostgresTargetLeaseStore(IDbContextFactory<ControlPlaneDbCon
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        // PostgreSQL FOR UPDATE SKIP LOCKED has no LINQ equivalent; select candidate IDs first.
-        var candidate = await db.Database.SqlQueryRaw<ClaimCandidate>("""
-            SELECT
-                t.id AS "TargetId",
-                t.migration_run_id AS "RunId",
-                t.tenant_id AS "TenantId",
-                t.host_key AS "HostKey"
-            FROM tenant_migration_targets t
-            INNER JOIN migration_runs r ON r.id = t.migration_run_id
-            INNER JOIN db_hosts h ON h.host_key = t.host_key
-            INNER JOIN tenants tn ON tn.id = t.tenant_id
-            WHERE t.status IN ('Pending', 'BlockedByLock')
-              AND t.next_eligible_at <= NOW()
-              AND r.status IN ('CanaryRunning', 'RollingOut')
-              AND ((r.status = 'CanaryRunning' AND t.ring = 0) OR r.status = 'RollingOut')
-              AND h.paused = FALSE
-              AND tn.status IN ('Active', 'Adopting')
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM system_control sc
-                  WHERE sc.key = 'global_kill_switch'
-                    AND sc.kill_switch_active = TRUE
-              )
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM tenant_migration_targets inflight
-                  WHERE inflight.tenant_id = t.tenant_id
-                    AND inflight.status IN ('PreflightChecking', 'Migrating', 'Verifying')
-              )
-              AND (
-                  SELECT COUNT(*)
-                  FROM tenant_migration_targets ri
-                  WHERE ri.migration_run_id = r.id
-                    AND ri.status IN ('PreflightChecking', 'Migrating', 'Verifying')
-              ) < r.max_parallelism
-              AND (
-                  SELECT COUNT(*)
-                  FROM tenant_migration_targets hi
-                  WHERE hi.host_key = h.host_key
-                    AND hi.status IN ('PreflightChecking', 'Migrating', 'Verifying')
-              ) < h.max_concurrent_migrations
-            ORDER BY t.ring ASC, t.batch_number ASC, t.next_eligible_at ASC, t.id ASC
-            FOR UPDATE OF t SKIP LOCKED
-            LIMIT 1
-            """)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var now = await GetDatabaseNowAsync(db, cancellationToken).ConfigureAwait(false);
+
+        var candidate = db.Database.IsNpgsql()
+            ? await TryClaimNextPostgresAsync(db, cancellationToken).ConfigureAwait(false)
+            : await TryClaimNextPortableAsync(db, now, cancellationToken).ConfigureAwait(false);
 
         if (candidate is null)
         {
@@ -83,53 +45,23 @@ public sealed class PostgresTargetLeaseStore(IDbContextFactory<ControlPlaneDbCon
             return null;
         }
 
-        // Canonical lock order: migration_runs -> db_hosts to prevent 40P01 deadlocks and enforce global caps.
-        var capOk = await db.Database.SqlQuery<bool>($"""
-            WITH locked_run AS (
-                SELECT id, max_parallelism
-                FROM migration_runs
-                WHERE id = {candidate.RunId}
-                  AND status IN ('CanaryRunning', 'RollingOut')
-                FOR UPDATE
-            ),
-            locked_host AS (
-                SELECT host_key, max_concurrent_migrations
-                FROM db_hosts
-                WHERE host_key = {candidate.HostKey}
-                  AND paused = FALSE
-                FOR UPDATE
-            )
-            SELECT
-                (SELECT COUNT(*) FROM tenant_migration_targets WHERE migration_run_id = {candidate.RunId} AND status IN ('PreflightChecking', 'Migrating', 'Verifying')) < lr.max_parallelism
-                AND
-                (SELECT COUNT(*) FROM tenant_migration_targets WHERE host_key = {candidate.HostKey} AND status IN ('PreflightChecking', 'Migrating', 'Verifying')) < lh.max_concurrent_migrations
-                AS "Value"
-            FROM locked_run lr
-            CROSS JOIN locked_host lh
-            """)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        if (!capOk)
-        {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return null;
-        }
-
         var targetId = new TargetId(candidate.TargetId);
+        var expectedEpoch = new LeaseEpoch(candidate.LeaseEpoch);
         var attemptId = AttemptId.New();
-        var now = await db.Database.SqlQuery<DateTimeOffset>($"SELECT NOW() AS \"Value\"")
-            .SingleAsync(cancellationToken)
-            .ConfigureAwait(false);
         var leaseExpiresAt = now + leaseTtl;
 
+        var nextEpoch = new LeaseEpoch(candidate.LeaseEpoch + 1);
+
         var updated = await db.TenantMigrationTargets
-            .Where(t => t.Id == targetId && (t.Status == TargetStatus.Pending || t.Status == TargetStatus.BlockedByLock))
+            .Where(t =>
+                t.Id == targetId &&
+                t.LeaseEpoch == expectedEpoch &&
+                (t.Status == TargetStatus.Pending || t.Status == TargetStatus.BlockedByLock))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, TargetStatus.PreflightChecking)
                 .SetProperty(t => t.LeaseOwner, workerId)
                 .SetProperty(t => t.LeaseExpiresAt, leaseExpiresAt)
-                .SetProperty(t => t.LeaseEpoch, t => new LeaseEpoch(t.LeaseEpoch.Value + 1))
+                .SetProperty(t => t.LeaseEpoch, nextEpoch)
                 .SetProperty(t => t.CurrentAttemptId, attemptId)
                 .SetProperty(t => t.AttemptCount, t => t.AttemptCount + 1)
                 .SetProperty(t => t.StartedAt, t => t.StartedAt ?? now)
@@ -210,9 +142,7 @@ public sealed class PostgresTargetLeaseStore(IDbContextFactory<ControlPlaneDbCon
         }
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var now = await db.Database.SqlQuery<DateTimeOffset>($"SELECT NOW() AS \"Value\"")
-            .SingleAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var now = await GetDatabaseNowAsync(db, cancellationToken).ConfigureAwait(false);
         var newExpiry = now + leaseTtl;
 
         var results = new List<LeaseRenewalResult>(leases.Count);
@@ -462,35 +392,72 @@ public sealed class PostgresTargetLeaseStore(IDbContextFactory<ControlPlaneDbCon
         CancellationToken cancellationToken = default)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var now = await db.Database.SqlQuery<DateTimeOffset>($"SELECT NOW() AS \"Value\"")
-            .SingleAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var now = await GetDatabaseNowAsync(db, cancellationToken).ConfigureAwait(false);
 
-        return await (
+        if (db.Database.IsNpgsql())
+        {
+            return await (
+                from t in db.TenantMigrationTargets.AsNoTracking()
+                join r in db.MigrationRuns.AsNoTracking() on t.MigrationRunId equals r.Id
+                join p in db.MigrationPlans.AsNoTracking() on r.MigrationPlanId equals p.Id
+                join tn in db.Tenants.AsNoTracking() on t.TenantId equals tn.Id
+                where InFlightStatuses.Contains(t.Status)
+                      && t.LeaseExpiresAt != null
+                      && t.LeaseExpiresAt < now
+                      && t.CurrentAttemptId != null
+                orderby t.LeaseExpiresAt
+                select new ExpiredLeaseWork(
+                    t.Id.Value,
+                    t.MigrationRunId.Value,
+                    t.TenantId.Value,
+                    t.HostKey.Value,
+                    t.LeaseOwner,
+                    t.LeaseEpoch.Value,
+                    t.CurrentAttemptId!.Value.Value,
+                    t.AttemptCount,
+                    tn.ConnectionRef,
+                    tn.SchemaName != null ? tn.SchemaName.Value : null,
+                    p.Sequence.Value))
+                .Take(batchSize)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var inFlight = await (
             from t in db.TenantMigrationTargets.AsNoTracking()
             join r in db.MigrationRuns.AsNoTracking() on t.MigrationRunId equals r.Id
             join p in db.MigrationPlans.AsNoTracking() on r.MigrationPlanId equals p.Id
             join tn in db.Tenants.AsNoTracking() on t.TenantId equals tn.Id
-            where InFlightStatuses.Contains(t.Status)
+            where (t.Status == TargetStatus.PreflightChecking
+                   || t.Status == TargetStatus.Migrating
+                   || t.Status == TargetStatus.Verifying)
                   && t.LeaseExpiresAt != null
-                  && t.LeaseExpiresAt < now
                   && t.CurrentAttemptId != null
-            orderby t.LeaseExpiresAt
-            select new ExpiredLeaseWork(
-                t.Id.Value,
-                t.MigrationRunId.Value,
-                t.TenantId.Value,
-                t.HostKey.Value,
-                t.LeaseOwner,
-                t.LeaseEpoch.Value,
-                t.CurrentAttemptId!.Value.Value,
-                t.AttemptCount,
-                tn.ConnectionRef,
-                tn.SchemaName != null ? tn.SchemaName.Value : null,
-                p.Sequence.Value))
-            .Take(batchSize)
+            select new
+            {
+                t.LeaseExpiresAt,
+                Work = new ExpiredLeaseWork(
+                    t.Id.Value,
+                    t.MigrationRunId.Value,
+                    t.TenantId.Value,
+                    t.HostKey.Value,
+                    t.LeaseOwner,
+                    t.LeaseEpoch.Value,
+                    t.CurrentAttemptId!.Value.Value,
+                    t.AttemptCount,
+                    tn.ConnectionRef,
+                    tn.SchemaName != null ? tn.SchemaName.Value : null,
+                    p.Sequence.Value)
+            })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        return inFlight
+            .Where(x => x.LeaseExpiresAt < now)
+            .OrderBy(x => x.LeaseExpiresAt)
+            .Take(batchSize)
+            .Select(x => x.Work)
+            .ToList();
     }
 
     public async Task<bool> TryReconcileSucceededAsync(
@@ -544,9 +511,48 @@ public sealed class PostgresTargetLeaseStore(IDbContextFactory<ControlPlaneDbCon
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var id = new TargetId(targetId);
         var epoch = new LeaseEpoch(expectedLeaseEpoch);
-        var now = await db.Database.SqlQuery<DateTimeOffset>($"SELECT NOW() AS \"Value\"")
-            .SingleAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var now = await GetDatabaseNowAsync(db, cancellationToken).ConfigureAwait(false);
+
+        if (!db.Database.IsNpgsql())
+        {
+            var leaseExpiresAt = await db.TenantMigrationTargets
+                .AsNoTracking()
+                .Where(t =>
+                    t.Id == id &&
+                    t.LeaseEpoch == epoch &&
+                    InFlightStatuses.Contains(t.Status))
+                .Select(t => t.LeaseExpiresAt)
+                .SingleOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (leaseExpiresAt is null || leaseExpiresAt >= now)
+            {
+                return false;
+            }
+
+            var portableRows = await db.TenantMigrationTargets
+                .Where(t =>
+                    t.Id == id &&
+                    t.LeaseEpoch == epoch &&
+                    InFlightStatuses.Contains(t.Status))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(
+                        t => t.Status,
+                        t => t.AttemptCount >= quarantineThreshold ? TargetStatus.Quarantined : TargetStatus.Pending)
+                    .SetProperty(t => t.NextEligibleAt, nextEligibleAt)
+                    .SetProperty(
+                        t => t.SanitizedErrorMessage,
+                        t => t.AttemptCount >= quarantineThreshold
+                            ? "Quarantined after repeated lease expirations."
+                            : "Requeued after worker lease expiration.")
+                    .SetProperty(t => t.LeaseOwner, (string?)null)
+                    .SetProperty(t => t.LeaseExpiresAt, (DateTimeOffset?)null)
+                    .SetProperty(t => t.UpdatedAt, now),
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            return portableRows == 1;
+        }
 
         var rows = await db.TenantMigrationTargets
             .Where(t =>
@@ -592,5 +598,176 @@ public sealed class PostgresTargetLeaseStore(IDbContextFactory<ControlPlaneDbCon
         }
     }
 
-    private sealed record ClaimCandidate(Guid TargetId, Guid RunId, Guid TenantId, string HostKey);
+    private async Task<DateTimeOffset> GetDatabaseNowAsync(
+        ControlPlaneDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (db.Database.IsNpgsql())
+        {
+            return await db.Database.SqlQuery<DateTimeOffset>($"SELECT NOW() AS \"Value\"")
+                .SingleAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return _timeProvider.GetUtcNow();
+    }
+
+    private static async Task<ClaimCandidate?> TryClaimNextPostgresAsync(
+        ControlPlaneDbContext db,
+        CancellationToken cancellationToken)
+    {
+        // PostgreSQL FOR UPDATE SKIP LOCKED has no LINQ equivalent; select candidate IDs first.
+        var candidate = await db.Database.SqlQueryRaw<ClaimCandidate>("""
+            SELECT
+                t.id AS "TargetId",
+                t.migration_run_id AS "RunId",
+                t.tenant_id AS "TenantId",
+                t.host_key AS "HostKey",
+                t.lease_epoch AS "LeaseEpoch"
+            FROM tenant_migration_targets t
+            INNER JOIN migration_runs r ON r.id = t.migration_run_id
+            INNER JOIN db_hosts h ON h.host_key = t.host_key
+            INNER JOIN tenants tn ON tn.id = t.tenant_id
+            WHERE t.status IN ('Pending', 'BlockedByLock')
+              AND t.next_eligible_at <= NOW()
+              AND r.status IN ('CanaryRunning', 'RollingOut')
+              AND ((r.status = 'CanaryRunning' AND t.ring = 0) OR r.status = 'RollingOut')
+              AND h.paused = FALSE
+              AND tn.status IN ('Active', 'Adopting')
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM system_control sc
+                  WHERE sc.key = 'global_kill_switch'
+                    AND sc.kill_switch_active = TRUE
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM tenant_migration_targets inflight
+                  WHERE inflight.tenant_id = t.tenant_id
+                    AND inflight.status IN ('PreflightChecking', 'Migrating', 'Verifying')
+              )
+              AND (
+                  SELECT COUNT(*)
+                  FROM tenant_migration_targets ri
+                  WHERE ri.migration_run_id = r.id
+                    AND ri.status IN ('PreflightChecking', 'Migrating', 'Verifying')
+              ) < r.max_parallelism
+              AND (
+                  SELECT COUNT(*)
+                  FROM tenant_migration_targets hi
+                  WHERE hi.host_key = h.host_key
+                    AND hi.status IN ('PreflightChecking', 'Migrating', 'Verifying')
+              ) < h.max_concurrent_migrations
+            ORDER BY t.ring ASC, t.batch_number ASC, t.next_eligible_at ASC, t.id ASC
+            FOR UPDATE OF t SKIP LOCKED
+            LIMIT 1
+            """)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (candidate is null)
+        {
+            return null;
+        }
+
+        // Canonical lock order: migration_runs -> db_hosts to prevent 40P01 deadlocks and enforce global caps.
+        var capOk = await db.Database.SqlQuery<bool>($"""
+            WITH locked_run AS (
+                SELECT id, max_parallelism
+                FROM migration_runs
+                WHERE id = {candidate.RunId}
+                  AND status IN ('CanaryRunning', 'RollingOut')
+                FOR UPDATE
+            ),
+            locked_host AS (
+                SELECT host_key, max_concurrent_migrations
+                FROM db_hosts
+                WHERE host_key = {candidate.HostKey}
+                  AND paused = FALSE
+                FOR UPDATE
+            )
+            SELECT
+                (SELECT COUNT(*) FROM tenant_migration_targets WHERE migration_run_id = {candidate.RunId} AND status IN ('PreflightChecking', 'Migrating', 'Verifying')) < lr.max_parallelism
+                AND
+                (SELECT COUNT(*) FROM tenant_migration_targets WHERE host_key = {candidate.HostKey} AND status IN ('PreflightChecking', 'Migrating', 'Verifying')) < lh.max_concurrent_migrations
+                AS "Value"
+            FROM locked_run lr
+            CROSS JOIN locked_host lh
+            """)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return capOk ? candidate : null;
+    }
+
+    private static async Task<ClaimCandidate?> TryClaimNextPortableAsync(
+        ControlPlaneDbContext db,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var killSwitchActive = await db.SystemControlStates
+            .AsNoTracking()
+            .AnyAsync(sc => sc.Key == "global_kill_switch" && sc.KillSwitchActive, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (killSwitchActive)
+        {
+            return null;
+        }
+
+        var candidates = await (
+            from t in db.TenantMigrationTargets.AsNoTracking()
+            join r in db.MigrationRuns.AsNoTracking() on t.MigrationRunId equals r.Id
+            join h in db.DbHosts.AsNoTracking() on t.HostKey equals h.HostKey
+            join tn in db.Tenants.AsNoTracking() on t.TenantId equals tn.Id
+            where (t.Status == TargetStatus.Pending || t.Status == TargetStatus.BlockedByLock)
+                  && (r.Status == MigrationRunStatus.CanaryRunning || r.Status == MigrationRunStatus.RollingOut)
+                  && ((r.Status == MigrationRunStatus.CanaryRunning && t.Ring == 0) || r.Status == MigrationRunStatus.RollingOut)
+                  && !h.Paused
+                  && (tn.Status == TenantStatus.Active || tn.Status == TenantStatus.Adopting)
+                  && !db.TenantMigrationTargets.Any(inflight =>
+                      inflight.TenantId == t.TenantId &&
+                      (inflight.Status == TargetStatus.PreflightChecking ||
+                       inflight.Status == TargetStatus.Migrating ||
+                       inflight.Status == TargetStatus.Verifying))
+                  && db.TenantMigrationTargets.Count(ri =>
+                      ri.MigrationRunId == r.Id &&
+                      (ri.Status == TargetStatus.PreflightChecking ||
+                       ri.Status == TargetStatus.Migrating ||
+                       ri.Status == TargetStatus.Verifying)) < r.MaxParallelism
+                  && db.TenantMigrationTargets.Count(hi =>
+                      hi.HostKey == h.HostKey &&
+                      (hi.Status == TargetStatus.PreflightChecking ||
+                       hi.Status == TargetStatus.Migrating ||
+                       hi.Status == TargetStatus.Verifying)) < h.MaxConcurrentMigrations
+            select new
+            {
+                t.Id,
+                t.MigrationRunId,
+                t.TenantId,
+                t.HostKey,
+                t.LeaseEpoch,
+                t.Ring,
+                t.BatchNumber,
+                t.NextEligibleAt
+            })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return candidates
+            .Where(c => c.NextEligibleAt <= now)
+            .OrderBy(c => c.Ring)
+            .ThenBy(c => c.BatchNumber)
+            .ThenBy(c => c.NextEligibleAt)
+            .ThenBy(c => c.Id.Value)
+            .Select(c => new ClaimCandidate(
+                c.Id.Value,
+                c.MigrationRunId.Value,
+                c.TenantId.Value,
+                c.HostKey.Value,
+                c.LeaseEpoch.Value))
+            .FirstOrDefault();
+    }
+
+    private sealed record ClaimCandidate(Guid TargetId, Guid RunId, Guid TenantId, string HostKey, long LeaseEpoch);
 }

@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --tf-background: #f8fafc;
+  --tf-foreground: #1e293b;
+  --tf-card: #ffffff;
+  --tf-card-foreground: #1e293b;
+  --tf-popover: #ffffff;
+  --tf-popover-foreground: #1e293b;
+  --tf-primary: #2563eb;
+  --tf-primary-foreground: #ffffff;
+  --tf-secondary: #e9eff8;
+  --tf-secondary-foreground: #1e293b;
+  --tf-muted: #e9eff8;
+  --tf-muted-foreground: #475569;
+  --tf-accent: #ea580c;
+  --tf-accent-foreground: #ffffff;
+  --tf-destructive: #dc2626;
+  --tf-destructive-foreground: #ffffff;
+  --tf-border: #e2e8f0;
+  --tf-input: #cbd5e1;
+  --tf-ring: #2563eb;
+}
+
+.dark {
+  --tf-background: #0b1120;
+  --tf-foreground: #f1f5f9;
+  --tf-card: #111827;
+  --tf-card-foreground: #f1f5f9;
+  --tf-popover: #111827;
+  --tf-popover-foreground: #f1f5f9;
+  --tf-primary: #3b82f6;
+  --tf-primary-foreground: #ffffff;
+  --tf-secondary: #1e293b;
+  --tf-secondary-foreground: #f1f5f9;
+  --tf-muted: #1e293b;
+  --tf-muted-foreground: #94a3b8;
+  --tf-accent: #f97316;
+  --tf-accent-foreground: #ffffff;
+  --tf-destructive: #ef4444;
+  --tf-destructive-foreground: #ffffff;
+  --tf-border: #1e293b;
+  --tf-input: #334155;
+  --tf-ring: #3b82f6;
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--tf-background);
+  --color-foreground: var(--tf-foreground);
+  --color-card: var(--tf-card);
+  --color-card-foreground: var(--tf-card-foreground);
+  --color-popover: var(--tf-popover);
+  --color-popover-foreground: var(--tf-popover-foreground);
+  --color-primary: var(--tf-primary);
+  --color-primary-foreground: var(--tf-primary-foreground);
+  --color-secondary: var(--tf-secondary);
+  --color-secondary-foreground: var(--tf-secondary-foreground);
+  --color-muted: var(--tf-muted);
+  --color-muted-foreground: var(--tf-muted-foreground);
+  --color-accent: var(--tf-accent);
+  --color-accent-foreground: var(--tf-accent-foreground);
+  --color-destructive: var(--tf-destructive);
+  --color-destructive-foreground: var(--tf-destructive-foreground);
+  --color-border: var(--tf-border);
+  --color-input: var(--tf-input);
+  --color-ring: var(--tf-ring);
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--tf-border);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--tf-background);
+    color: var(--tf-foreground);
+    line-height: 1.5;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}

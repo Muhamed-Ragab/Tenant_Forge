@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using TenantForge.Api.Auth;
 using TenantForge.Application.Abstractions;
 using TenantForge.Application.Plans;
@@ -19,6 +20,10 @@ public static class PlanEndpoints
         var group = app.MapGroup("/api/v1/plans")
             .WithTags("Plans");
 
+        group.MapGet("/", ListPlans)
+            .WithName("ListPlans");
+        group.MapGet("/{planId:guid}", GetPlan)
+            .WithName("GetPlan");
         group.MapPost("/lint", LintPlan)
             .WithName("LintPlan");
         group.MapPost("/", PublishPlan)
@@ -27,6 +32,115 @@ public static class PlanEndpoints
             .WithName("ApprovePlan");
 
         return app;
+    }
+
+    private static async Task<Ok<IReadOnlyList<PlanSummaryDto>>> ListPlans(
+        ControlPlaneDbContext db,
+        CancellationToken ct)
+    {
+        var approvedPlanIds = await db.PlanApprovals
+            .AsNoTracking()
+            .Select(a => a.PlanId)
+            .Distinct()
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var approvedSet = approvedPlanIds.ToHashSet();
+
+        var plans = await db.MigrationPlans
+            .AsNoTracking()
+            .OrderByDescending(p => p.Sequence)
+            .Take(100)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var result = plans.Select(p =>
+        {
+            var lint = JsonSerializer.Deserialize<PlanLintResponse>(p.LintReportJson);
+            return new PlanSummaryDto(
+                p.Id.Value,
+                p.Version.Value,
+                p.Sequence.Value,
+                p.RequiresSequence?.Value,
+                p.Checksum.Value,
+                p.Phase.ToString(),
+                p.RequiresApproval,
+                approvedSet.Contains(p.Id),
+                p.PublishedBy,
+                p.PublishedAt,
+                lint?.Passed ?? true,
+                lint?.EstimatedLockRisk.ToString() ?? "Unknown");
+        }).ToList();
+
+        return TypedResults.Ok<IReadOnlyList<PlanSummaryDto>>(result);
+    }
+
+    private static async Task<Results<Ok<PlanDetailDto>, NotFound>> GetPlan(
+        Guid planId,
+        ControlPlaneDbContext db,
+        CancellationToken ct)
+    {
+        if (planId == Guid.Empty)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var id = new PlanId(planId);
+        var plan = await db.MigrationPlans
+            .AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Id == id, ct)
+            .ConfigureAwait(false);
+
+        if (plan is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var isApproved = await db.PlanApprovals
+            .AsNoTracking()
+            .AnyAsync(a => a.PlanId == id, ct)
+            .ConfigureAwait(false);
+
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            AllowOutOfOrderMetadataProperties = true,
+        };
+        PlanManifestDto manifest;
+        try
+        {
+            manifest = JsonSerializer.Deserialize<PlanManifestDto>(plan.ManifestJson, jsonOptions)
+                ?? new PlanManifestDto(plan.Version.Value, PlanPhaseDto.Expand, plan.RequiresSequence?.Value, []);
+        }
+        catch (JsonException)
+        {
+            manifest = new PlanManifestDto(plan.Version.Value, PlanPhaseDto.Expand, plan.RequiresSequence?.Value, []);
+        }
+
+        PlanLintResponse? lint = null;
+        try
+        {
+            lint = JsonSerializer.Deserialize<PlanLintResponse>(plan.LintReportJson, jsonOptions);
+        }
+        catch (JsonException)
+        {
+            // Ignore malformed legacy lint JSON
+        }
+
+        return TypedResults.Ok(new PlanDetailDto(
+            plan.Id.Value,
+            plan.Version.Value,
+            plan.Sequence.Value,
+            plan.RequiresSequence?.Value,
+            plan.Checksum.Value,
+            plan.Phase.ToString(),
+            plan.RequiresApproval,
+            isApproved,
+            plan.PublishedBy,
+            plan.PublishedAt,
+            lint?.Passed ?? true,
+            lint?.EstimatedLockRisk.ToString() ?? "Unknown",
+            manifest,
+            lint));
     }
 
     private static Ok<PlanLintResponse> LintPlan(
@@ -64,12 +178,32 @@ public static class PlanEndpoints
         var canonicalJson = CanonicalManifestSerializer.Serialize(request.Manifest);
         var checksum = PlanChecksumCalculator.Compute(request.Manifest);
         var phase = Enum.Parse<MigrationPhase>(request.Manifest.Phase.ToString(), ignoreCase: false);
+        var version = new PlanVersion(request.Version);
+        var sequence = new PlanSequence(request.Sequence);
+
+        var existing = await db.MigrationPlans
+            .AsNoTracking()
+            .Where(p => p.Version == version || p.Sequence == sequence)
+            .Select(p => new { p.Version, p.Sequence })
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        if (existing is not null)
+        {
+            var conflictField = existing.Version == version
+                ? $"version '{request.Version}'"
+                : $"sequence {request.Sequence}";
+            return TypedResults.Problem(
+                $"A migration plan with {conflictField} already exists.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         var now = timeProvider.GetUtcNow();
 
         var plan = new MigrationPlan(
             PlanId.New(),
-            new PlanVersion(request.Version),
-            new PlanSequence(request.Sequence),
+            version,
+            sequence,
             checksum,
             phase,
             canonicalJson,

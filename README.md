@@ -143,6 +143,54 @@ Prerequisites: [.NET 10 SDK](https://dotnet.microsoft.com/) and Docker (for Comp
    docker compose down -v
    ```
 
+## Running the App & Dashboard
+
+In `Development`, `TenantForge.Api` uses SQLite and automatically seeds sample hosts, tenants, migration plans, drift findings, and a baseline run on first startup.
+
+1. **Install dashboard dependencies (first time only):**
+   ```bash
+   pnpm --dir src/TenantForge.Dashboard install
+   ```
+2. **Start the API, Worker, and Dashboard:**
+   ```bash
+   # Option A: Start all three concurrently via Make
+   make dev
+
+   # Option B: Run in separate terminals
+   dotnet run --project src/TenantForge.Api
+   dotnet run --project src/TenantForge.Worker
+   pnpm --dir src/TenantForge.Dashboard dev
+   ```
+3. **Open the Dashboard:**
+   - Dashboard UI: `http://localhost:5173/`
+   - API / OpenAPI: `http://localhost:5270/`
+
+## Operator Workflow (Step-by-Step)
+
+Follow this order when operating or testing TenantForge from the Dashboard:
+
+1. **Overview (`/`)**
+   - Verify `API Status: ok` in the sidebar and `Fleet Execution Armed` in the top banner (confirming the global kill switch is not active).
+   - Select the appropriate actor `Role:` in the top bar (`Admin` or `Operator` to execute, `Approver` to approve plans, `Viewer` for read-only).
+2. **DB Hosts (`/hosts`)**
+   - Review registered PostgreSQL hosts, concurrency caps, and connection budgets.
+   - Use **Register Host** to add a new host, or **Pause** / **Resume** to halt or restore worker claims on a host.
+3. **Tenants (`/tenants`)**
+   - Review tenant schemas/databases, isolation modes (`SchemaPerTenant` / `DatabasePerTenant`), and last applied plan sequence.
+   - Use **Register Tenant** to onboard a tenant using a secret reference (for example, `kv://tenantforge/pg-us-east-1/acme`).
+4. **Schema Drift (`/drift`)**
+   - Check for open drift findings before starting a rollout. Any `Blocking` drift prevents migration on that tenant until resolved or **Waive**d with a reason and expiration.
+5. **Migration Plans & Linter (`/plans`)**
+   - Click **+ Lint & Publish Plan** to validate a JSON manifest with **Run Linter** (checking lock/rewrite/transaction risks) and **Publish Plan**.
+   - Click **Inspect** on any published plan to review its canonical SHA-256 checksum and generated SQL steps.
+   - If a plan requires approval, an **Approver** different from the publisher must click **Approve** (four-eyes separation of duties).
+6. **Migration Runs (`/runs`)**
+   - Click **+ Start Migration Run** and select a published plan.
+   - Review the **Plan SQL Steps Preview** and the **Fleet Impact Diff** table (showing which tenants will migrate, which are already up-to-date, and which are blocked by drift or a paused host), set `Max Parallelism`, and click **Start Run**.
+   - Open the run details (`/runs/{id}`) to monitor canary rings, approve canary promotion (**Approve Canary**), or intervene (**Pause** / **Resume** / **Abort**).
+7. **Audit Trail (`/audit`)**
+   - Review the append-only audit log of all operator actions, approvals, and kill-switch events.
+
 ## Documentation map
 
 - [Architecture overview](docs/architecture/overview.md)

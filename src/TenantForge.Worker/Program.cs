@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using TenantForge.Application.Abstractions;
 using TenantForge.Application.Execution;
 using TenantForge.Application.Security;
@@ -43,4 +44,13 @@ builder.Services.AddHostedService<RunReconcilerWorker>();
 builder.Services.AddHostedService<OutboxDispatcherWorker>();
 
 var host = builder.Build();
-host.Run();
+
+if (builder.Environment.IsDevelopment())
+{
+    await using var scope = host.Services.CreateAsyncScope();
+    var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ControlPlaneDbContext>>();
+    await using var db = await dbFactory.CreateDbContextAsync();
+    await db.Database.EnsureCreatedAsync();
+}
+
+await host.RunAsync();

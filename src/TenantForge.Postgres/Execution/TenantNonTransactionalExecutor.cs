@@ -235,8 +235,10 @@ public sealed class TenantNonTransactionalExecutor(
             $"""
              SET lock_timeout = '{lockMs}ms';
              SET statement_timeout = '{stmtMs}ms';
-             SELECT set_config('application_name', @app_name, false);
-             {searchPathClause}SELECT current_setting('lock_timeout'), current_setting('statement_timeout');
+             {searchPathClause}SELECT
+                 current_setting('lock_timeout'),
+                 current_setting('statement_timeout'),
+                 set_config('application_name', @app_name, false);
              """);
 
         await using var cmd = new NpgsqlCommand(sql, connection);

@@ -17,5 +17,6 @@
 
 - `dotnet format TenantForge.slnx --verify-no-changes`: **Pass**
 - `dotnet build TenantForge.slnx --configuration Release`: **Pass (0 errors)**
-- `dotnet test TenantForge.slnx --filter "FullyQualifiedName!~Integration&Category!=Chaos"`: **111 passed, 0 failed**
-- **Known Environment Gap**: Testcontainers integration tests (`Integration` and `Category=Chaos`) and `tests/TenantForge.Benchmarks` require a running Docker daemon / PostgreSQL 16+ instance and were not executed in this environment where Docker is offline. Run `dotnet test TenantForge.slnx --configuration Release` in CI or with Docker running for full end-to-end execution.
+- `dotnet test TenantForge.slnx --configuration Release` (Unit + Testcontainers Integration + Toxiproxy Chaos): **124 passed, 0 failed, 0 skipped** (`57s`)
+- `tests/TenantForge.Benchmarks` (200 schemas, 4 workers, `postgres:16-alpine` / PostgreSQL 16.16): **Pass** (`3.29s`; probe `samples=120`, `p50=0.83ms`, `p95=1.99ms`, `max=56.08ms`)
+- Cold Docker Compose boot (`docker compose down -v && docker compose up -d --wait`): **Pass** (`control-db`, `tenant-host-a`, `tenant-host-b`, `toxiproxy` all healthy; `otel-viewer` up)

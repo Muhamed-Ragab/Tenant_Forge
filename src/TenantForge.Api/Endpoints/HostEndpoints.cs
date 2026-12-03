@@ -15,8 +15,10 @@ public static class HostEndpoints
         var group = app.MapGroup("/api/v1/hosts").WithTags("Hosts");
 
         group.MapGet("/", ListHosts).WithName("ListHosts");
+        group.MapPost("/", RegisterHost).WithName("RegisterHost");
         group.MapPost("/{hostKey}/pause", PauseHost).WithName("PauseHost");
         group.MapPost("/{hostKey}/resume", ResumeHost).WithName("ResumeHost");
+        group.MapDelete("/{hostKey}", RemoveHost).WithName("RemoveHost");
 
         return app;
     }
@@ -36,6 +38,73 @@ public static class HostEndpoints
             .ConfigureAwait(false);
 
         return TypedResults.Ok<IReadOnlyList<HostDto>>(hosts);
+    }
+
+    private static async Task<Results<Created<HostDto>, ProblemHttpResult>> RegisterHost(
+        RegisterHostRequest request,
+        ControlPlaneDbContext db,
+        TimeProvider timeProvider,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.HostKey))
+        {
+            return TypedResults.Problem("HostKey is required.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        HostKey key;
+        try
+        {
+            key = new HostKey(request.HostKey);
+        }
+        catch (Exception ex)
+        {
+            return TypedResults.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var exists = await db.DbHosts.AsNoTracking().AnyAsync(h => h.HostKey == key, ct).ConfigureAwait(false);
+        if (exists)
+        {
+            return TypedResults.Problem($"Host '{key.Value}' is already registered.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        DbHost host;
+        try
+        {
+            host = new DbHost(
+                key,
+                request.MaxConcurrentMigrations,
+                request.ConnectionBudget,
+                now,
+                request.ReplicaLagThresholdMs);
+        }
+        catch (Exception ex)
+        {
+            return TypedResults.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        db.DbHosts.Add(host);
+        db.AuditEvents.Add(new AuditEvent(
+            AuditEventId.New(),
+            now,
+            RbacPolicies.GetActorId(http),
+            RbacPolicies.GetActorRole(http),
+            "HostRegistered",
+            "DbHost",
+            host.HostKey.Value,
+            RbacPolicies.GetCorrelationId(http)));
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        var dto = new HostDto(
+            host.HostKey.Value,
+            host.MaxConcurrentMigrations,
+            host.ConnectionBudget,
+            host.Paused,
+            host.PauseReason);
+
+        return TypedResults.Created($"/api/v1/hosts/{host.HostKey.Value}", dto);
     }
 
     private static async Task<Results<Ok<HostDto>, NotFound>> PauseHost(
@@ -98,5 +167,52 @@ public static class HostEndpoints
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return TypedResults.Ok(new HostDto(host.HostKey.Value, host.MaxConcurrentMigrations, host.ConnectionBudget, host.Paused, host.PauseReason));
+    }
+
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> RemoveHost(
+        string hostKey,
+        ControlPlaneDbContext db,
+        TimeProvider timeProvider,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        HostKey key;
+        try
+        {
+            key = new HostKey(hostKey);
+        }
+        catch (Exception ex)
+        {
+            return TypedResults.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var host = await db.DbHosts.SingleOrDefaultAsync(h => h.HostKey == key, ct).ConfigureAwait(false);
+        if (host is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var hasTenants = await db.Tenants.AsNoTracking().AnyAsync(t => t.HostKey == key, ct).ConfigureAwait(false);
+        if (hasTenants)
+        {
+            return TypedResults.Problem(
+                $"Host '{key.Value}' still has registered tenants. Remove or reassign them first.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        db.DbHosts.Remove(host);
+        db.AuditEvents.Add(new AuditEvent(
+            AuditEventId.New(),
+            now,
+            RbacPolicies.GetActorId(http),
+            RbacPolicies.GetActorRole(http),
+            "HostRemoved",
+            "DbHost",
+            host.HostKey.Value,
+            RbacPolicies.GetCorrelationId(http)));
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return TypedResults.NoContent();
     }
 }

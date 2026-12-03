@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using TenantForge.Api.Auth;
+using TenantForge.Application.Abstractions;
 using TenantForge.Application.Drift;
 using TenantForge.Contracts.Operations;
 using TenantForge.Domain.Entities;
+using TenantForge.Domain.Enums;
 using TenantForge.Domain.Exceptions;
 using TenantForge.Domain.ValueObjects;
 using TenantForge.Persistence;
@@ -17,6 +20,7 @@ public static class DriftEndpoints
         var group = app.MapGroup("/api/v1/drift").WithTags("Drift");
 
         group.MapGet("/", ListDriftFindings).WithName("ListDriftFindings");
+        group.MapPost("/scan", ScanDrift).WithName("ScanDrift");
         group.MapPost("/{findingId:guid}/waive", WaiveDriftFinding).WithName("WaiveDriftFinding");
 
         return app;
@@ -26,20 +30,28 @@ public static class DriftEndpoints
         ControlPlaneDbContext db,
         CancellationToken ct)
     {
-        var list = await db.DriftFindings
+        var raw = await db.DriftFindings
             .AsNoTracking()
-            .OrderByDescending(d => d.DetectedAt)
-            .Take(100)
-            .Select(d => new DriftFindingDto(
-                d.Id.Value,
-                d.TenantId.Value,
-                d.Layer.ToString(),
-                d.Severity.ToString(),
-                d.ObjectReference,
-                d.ResolutionStatus.ToString(),
-                d.WaiverExpiresAt))
+            .Select(d => new
+            {
+                d.DetectedAt,
+                Dto = new DriftFindingDto(
+                    d.Id.Value,
+                    d.TenantId.Value,
+                    d.Layer.ToString(),
+                    d.Severity.ToString(),
+                    d.ObjectReference,
+                    d.ResolutionStatus.ToString(),
+                    d.WaiverExpiresAt)
+            })
             .ToListAsync(ct)
             .ConfigureAwait(false);
+
+        var list = raw
+            .OrderByDescending(x => x.DetectedAt)
+            .Take(100)
+            .Select(x => x.Dto)
+            .ToList();
 
         return TypedResults.Ok<IReadOnlyList<DriftFindingDto>>(list);
     }
@@ -95,5 +107,107 @@ public static class DriftEndpoints
         {
             return TypedResults.Problem(ex.Message, statusCode: 403);
         }
+    }
+
+    private static async Task<Ok<DriftScanResultDto>> ScanDrift(
+        ControlPlaneDbContext db,
+        IDriftDetector driftDetector,
+        ISecretProvider secretProvider,
+        TimeProvider timeProvider,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        var tenants = await db.Tenants
+            .AsNoTracking()
+            .Where(t => t.Status == TenantStatus.Active)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var openFindings = await db.DriftFindings
+            .AsNoTracking()
+            .Where(d => d.ResolutionStatus == DriftResolutionStatus.Open)
+            .Select(d => new { d.TenantId, d.Layer, d.ObjectReference })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var existingKeys = openFindings
+            .Select(d => (d.TenantId, d.Layer, d.ObjectReference))
+            .ToHashSet();
+
+        var now = timeProvider.GetUtcNow();
+        var tenantsScanned = 0;
+        var newFindingsCount = 0;
+        var failedTenantsCount = 0;
+
+        foreach (var tenant in tenants)
+        {
+            if (string.IsNullOrWhiteSpace(tenant.ConnectionRef))
+            {
+                continue;
+            }
+
+            try
+            {
+                var connStr = await secretProvider
+                    .ResolveConnectionStringAsync(tenant.ConnectionRef, ct)
+                    .ConfigureAwait(false);
+
+                var check = await driftDetector
+                    .CheckL0HistoryAsync(connStr, tenant.SchemaName?.Value, expectedPreviousSequence: tenant.LastAppliedSequence?.Value, ct)
+                    .ConfigureAwait(false);
+
+                tenantsScanned++;
+
+                foreach (var f in check.Findings)
+                {
+                    var key = (tenant.Id, f.Layer, f.ObjectName);
+                    if (!existingKeys.Add(key))
+                    {
+                        continue;
+                    }
+
+                    var detailsJson = JsonSerializer.Serialize(new
+                    {
+                        summary = f.Summary,
+                        expected = f.ExpectedJson,
+                        actual = f.ActualJson
+                    });
+
+                    db.DriftFindings.Add(new DriftFinding(
+                        DriftFindingId.New(),
+                        tenant.Id,
+                        f.Layer,
+                        f.Layer.ToString(),
+                        f.Severity,
+                        f.ObjectName,
+                        detailsJson,
+                        now));
+
+                    newFindingsCount++;
+                }
+            }
+            catch
+            {
+                failedTenantsCount++;
+            }
+        }
+
+        db.AuditEvents.Add(new AuditEvent(
+            AuditEventId.New(),
+            now,
+            RbacPolicies.GetActorId(http),
+            RbacPolicies.GetActorRole(http),
+            "DriftScanned",
+            "DriftFleet",
+            "fleet",
+            RbacPolicies.GetCorrelationId(http),
+            $"Scanned {tenantsScanned} tenant(s), found {newFindingsCount} new drift finding(s), {failedTenantsCount} failed."));
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        return TypedResults.Ok(new DriftScanResultDto(
+            tenantsScanned,
+            newFindingsCount,
+            failedTenantsCount));
     }
 }

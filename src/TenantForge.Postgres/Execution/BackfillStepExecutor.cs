@@ -187,7 +187,7 @@ public sealed class BackfillStepExecutor(
         await ApplyLocalTimeoutsAsync(connection, tx, request, quotedSchema, cancellationToken).ConfigureAwait(false);
 
         await using var cmd = new NpgsqlCommand(batchSql, connection, tx);
-        cmd.Parameters.AddWithValue("cursor", (object?)cursorJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("cursor", NpgsqlTypes.NpgsqlDbType.Text, (object?)cursorJson ?? DBNull.Value);
         cmd.Parameters.AddWithValue("batch_size", request.BatchSize);
 
         long rows = 0;

@@ -16,9 +16,25 @@ public sealed class EfCoreOutboxRepository(
         await using var db = await dbContextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         var now = _timeProvider.GetUtcNow();
 
-        return await db.OutboxMessages
+        var candidates = await db.OutboxMessages
             .AsNoTracking()
-            .Where(m => m.DispatchedAt == null && m.NextAttemptAt <= now)
+            .Where(m => m.DispatchedAt == null)
+            .Select(m => new
+            {
+                m.EventId,
+                m.EventType,
+                m.AggregateType,
+                m.AggregateId,
+                m.PayloadJson,
+                m.OccurredAt,
+                m.NextAttemptAt,
+                m.AttemptCount
+            })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return candidates
+            .Where(m => m.NextAttemptAt <= now)
             .OrderBy(m => m.OccurredAt)
             .Take(batchSize)
             .Select(m => new OutboxMessageDto(
@@ -29,8 +45,7 @@ public sealed class EfCoreOutboxRepository(
                 m.PayloadJson,
                 m.OccurredAt,
                 m.AttemptCount))
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+            .ToList();
     }
 
     public async Task MarkDispatchedAsync(Guid eventId, CancellationToken ct = default)
@@ -66,9 +81,18 @@ public sealed class EfCoreOutboxRepository(
         await using var db = await dbContextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         var cutoff = _timeProvider.GetUtcNow() - retention;
 
-        return await db.OutboxMessages
-            .Where(m => m.DispatchedAt != null && m.DispatchedAt < cutoff)
-            .ExecuteDeleteAsync(ct)
+        var candidates = await db.OutboxMessages
+            .Where(m => m.DispatchedAt != null)
+            .ToListAsync(ct)
             .ConfigureAwait(false);
+
+        var expired = candidates.Where(m => m.DispatchedAt < cutoff).ToList();
+        if (expired.Count == 0)
+        {
+            return 0;
+        }
+
+        db.OutboxMessages.RemoveRange(expired);
+        return await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 }

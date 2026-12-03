@@ -61,6 +61,11 @@ public sealed record WaiveDriftRequest(
     DateTimeOffset ExpiresAt,
     string? ApprovedBy);
 
+public sealed record DriftScanResultDto(
+    int TenantsScanned,
+    int NewFindingsCount,
+    int FailedTenantsCount);
+
 public sealed record KillSwitchDto(
     bool Active,
     string? Reason,
@@ -68,3 +73,100 @@ public sealed record KillSwitchDto(
     DateTimeOffset UpdatedAt);
 
 public sealed record SetKillSwitchRequest(bool Active, string Reason);
+
+public sealed record PlanSummaryDto(
+    Guid PlanId,
+    string Version,
+    long Sequence,
+    long? RequiresSequence,
+    string Checksum,
+    string Phase,
+    bool RequiresApproval,
+    bool IsApproved,
+    string PublishedBy,
+    DateTimeOffset PublishedAt,
+    bool LintPassed,
+    string EstimatedLockRisk);
+
+public sealed record RunTargetDto(
+    Guid TargetId,
+    Guid TenantId,
+    string TenantSlug,
+    string HostKey,
+    int Ring,
+    int BatchNumber,
+    string Status,
+    int AttemptCount,
+    string? LeaseOwner,
+    long LeaseEpoch,
+    string? LastErrorClass,
+    string? LastSqlState,
+    string? SanitizedErrorMessage,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record TenantSummaryDto(
+    Guid TenantId,
+    string Slug,
+    string Tier,
+    string IsolationMode,
+    string Status,
+    string HostKey,
+    string? SchemaName,
+    long? LastAppliedSequence,
+    DateTimeOffset UpdatedAt);
+
+public sealed record AuditEventDto(
+    Guid Id,
+    DateTimeOffset OccurredAt,
+    string ActorId,
+    string ActorRole,
+    string Action,
+    string SubjectType,
+    string SubjectId,
+    string CorrelationId,
+    string? Reason);
+
+public sealed record RegisterHostRequest(
+    string HostKey,
+    int MaxConcurrentMigrations = 4,
+    int ConnectionBudget = 20,
+    long? ReplicaLagThresholdMs = null);
+
+public sealed record RegisterTenantRequest(
+    string Slug,
+    string Tier,
+    string IsolationMode,
+    string HostKey,
+    string ConnectionRef,
+    string? SchemaName = null,
+    long? EstimatedSizeBytes = null);
+
+public sealed record CheckTenantConnectionRequest(
+    string ConnectionRef,
+    string IsolationMode,
+    string? SchemaName = null);
+
+public sealed record CheckTenantConnectionResponse(
+    bool Reachable,
+    long? LatencyMs,
+    string? ServerVersion,
+    bool? SchemaExists,
+    string? SanitizedError);
+
+public sealed record PlanDetailDto(
+    Guid PlanId,
+    string Version,
+    long Sequence,
+    long? RequiresSequence,
+    string Checksum,
+    string Phase,
+    bool RequiresApproval,
+    bool IsApproved,
+    string PublishedBy,
+    DateTimeOffset PublishedAt,
+    bool LintPassed,
+    string EstimatedLockRisk,
+    PlanManifestDto Manifest,
+    PlanLintResponse? LintReport);

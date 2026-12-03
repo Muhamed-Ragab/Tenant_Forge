@@ -33,6 +33,22 @@ public sealed class CliCommandTests
         Assert.Equal("\"3\"", handler.LastRequest.Headers.IfMatch.ToString());
     }
 
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    [InlineData("help")]
+    public async Task OperatorCommands_HelpFlag_PrintsUsageAndReturnsZero(string flag)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        var exitCode = await OperatorCommands.ExecuteAsync([flag], stdout: stdout, stderr: stderr);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Usage: tenantforge", stdout.ToString());
+        Assert.Equal(string.Empty, stderr.ToString());
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public HttpRequestMessage? LastRequest { get; private set; }

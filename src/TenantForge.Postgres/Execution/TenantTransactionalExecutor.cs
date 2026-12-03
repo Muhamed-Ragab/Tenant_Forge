@@ -178,12 +178,12 @@ public sealed class TenantTransactionalExecutor(
              SET LOCAL lock_timeout = '{lockMs}ms';
              SET LOCAL statement_timeout = '{stmtMs}ms';
              SET LOCAL idle_in_transaction_session_timeout = '{idleMs}ms';
-             SELECT set_config('application_name', @app_name, true);
              SET LOCAL search_path TO {quotedSchema}, pg_catalog;
              SELECT
                  current_setting('lock_timeout'),
                  current_setting('statement_timeout'),
-                 current_setting('idle_in_transaction_session_timeout');
+                 current_setting('idle_in_transaction_session_timeout'),
+                 set_config('application_name', @app_name, true);
              """);
 
         await using var cmd = new NpgsqlCommand(setupSql, connection, transaction);

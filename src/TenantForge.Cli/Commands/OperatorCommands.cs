@@ -21,6 +21,12 @@ public static class OperatorCommands
             return 2;
         }
 
+        if (args.Length == 1 && IsHelpFlag(args[0]))
+        {
+            await outWriter.WriteLineAsync(HelpText).ConfigureAwait(false);
+            return 0;
+        }
+
         var apiUrl = GetOption(args, "--api-url")
             ?? Environment.GetEnvironmentVariable("TENANTFORGE_API_URL")
             ?? "http://localhost:5000";
@@ -99,6 +105,42 @@ public static class OperatorCommands
         await errWriter.WriteLineAsync($"HTTP {status}: {body}").ConfigureAwait(false);
         return 1;
     }
+
+    private static bool IsHelpFlag(string arg) =>
+        string.Equals(arg, "--help", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(arg, "-h", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(arg, "help", StringComparison.OrdinalIgnoreCase);
+
+    private const string HelpText = """
+        Usage: tenantforge <command> <subcommand> [options]
+
+        Commands:
+          plan lint <manifest.json>        Lint a migration plan manifest
+          plan approve <planId>            Approve a migration plan
+          run create <planId>              Create a rollout run for a plan
+          run status <runId>               Get rollout run status
+          run canary-approve <runId>       Approve canary gate for a run
+          run pause <runId>                Pause a rollout run
+          run resume <runId>               Resume a rollout run
+          run abort <runId>                Abort a rollout run
+          run accept-exceptions <runId>    Accept exceptions for a run
+          target retry <targetId>          Retry a failed target
+          target quarantine <targetId>     Quarantine a target
+          drift list                       List detected schema drift
+          host list                        List registered tenant hosts
+          host pause <hostId>              Pause a tenant host
+          host resume <hostId>             Resume a tenant host
+          kill-switch get                  Get global kill-switch state
+          kill-switch on                   Enable global kill-switch
+          kill-switch off                  Disable global kill-switch
+
+        Options:
+          --api-url <url>                  API base URL (or TENANTFORGE_API_URL)
+          --token <jwt>                    Bearer token (or TENANTFORGE_TOKEN)
+          --if-match <etag>                ETag for optimistic concurrency
+          --reason <text>                  Reason for operator action
+          -h, --help                       Show this help message
+        """;
 
     private static string? GetOption(string[] args, string flag)
     {

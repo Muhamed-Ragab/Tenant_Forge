@@ -22,8 +22,10 @@ public static class RunEndpoints
             .WithTags("Runs")
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
+        group.MapGet("/", ListRuns).WithName("ListRuns");
         group.MapPost("/", CreateRun).WithName("CreateRun");
         group.MapGet("/{runId:guid}", GetRun).WithName("GetRun");
+        group.MapGet("/{runId:guid}/targets", ListRunTargets).WithName("ListRunTargets");
         group.MapPost("/{runId:guid}/canary-approve", ApproveCanary).WithName("ApproveCanary");
         group.MapPost("/{runId:guid}/pause", PauseRun).WithName("PauseRun");
         group.MapPost("/{runId:guid}/resume", ResumeRun).WithName("ResumeRun");
@@ -31,6 +33,102 @@ public static class RunEndpoints
         group.MapPost("/{runId:guid}/accept-exceptions", AcceptRunExceptions).WithName("AcceptRunExceptions");
 
         return app;
+    }
+
+    private static async Task<Ok<IReadOnlyList<RunStatusDto>>> ListRuns(
+        ControlPlaneDbContext db,
+        CancellationToken ct)
+    {
+        var runs = (await db.MigrationRuns
+            .AsNoTracking()
+            .ToListAsync(ct)
+            .ConfigureAwait(false))
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(50)
+            .ToList();
+
+        if (runs.Count == 0)
+        {
+            return TypedResults.Ok<IReadOnlyList<RunStatusDto>>([]);
+        }
+
+        var runIds = runs.Select(r => r.Id).ToList();
+        var counts = await db.TenantMigrationTargets
+            .AsNoTracking()
+            .Where(t => runIds.Contains(t.MigrationRunId))
+            .GroupBy(t => new { t.MigrationRunId, t.Status })
+            .Select(g => new { g.Key.MigrationRunId, g.Key.Status, Count = g.Count() })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var result = runs.Select(run =>
+        {
+            var runCounts = counts.Where(c => c.MigrationRunId == run.Id).ToList();
+            int CountOf(TargetStatus s) => runCounts.FirstOrDefault(c => c.Status == s)?.Count ?? 0;
+
+            return new RunStatusDto(
+                run.Id.Value,
+                run.MigrationPlanId.Value,
+                run.Status.ToString(),
+                run.RowVersion,
+                run.MaxParallelism,
+                run.PauseReason,
+                run.CreatedAt,
+                run.StartedAt,
+                run.CompletedAt,
+                runCounts.Sum(c => c.Count),
+                CountOf(TargetStatus.Succeeded),
+                CountOf(TargetStatus.Failed),
+                CountOf(TargetStatus.BlockedByDrift),
+                CountOf(TargetStatus.Quarantined));
+        }).ToList();
+
+        return TypedResults.Ok<IReadOnlyList<RunStatusDto>>(result);
+    }
+
+    private static async Task<Results<Ok<IReadOnlyList<RunTargetDto>>, NotFound>> ListRunTargets(
+        Guid runId,
+        ControlPlaneDbContext db,
+        CancellationToken ct)
+    {
+        if (runId == Guid.Empty)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var id = new RunId(runId);
+        var exists = await db.MigrationRuns.AsNoTracking().AnyAsync(r => r.Id == id, ct).ConfigureAwait(false);
+        if (!exists)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var targets = await (
+            from target in db.TenantMigrationTargets.AsNoTracking()
+            join tenant in db.Tenants.AsNoTracking() on target.TenantId equals tenant.Id
+            where target.MigrationRunId == id
+            orderby target.Ring, target.BatchNumber, tenant.Slug
+            select new RunTargetDto(
+                target.Id.Value,
+                target.TenantId.Value,
+                tenant.Slug.Value,
+                target.HostKey.Value,
+                target.Ring,
+                target.BatchNumber,
+                target.Status.ToString(),
+                target.AttemptCount,
+                target.LeaseOwner,
+                target.LeaseEpoch.Value,
+                target.LastErrorClass != null ? target.LastErrorClass.ToString() : null,
+                target.LastSqlState,
+                target.SanitizedErrorMessage,
+                target.StartedAt,
+                target.CompletedAt,
+                target.UpdatedAt))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return TypedResults.Ok<IReadOnlyList<RunTargetDto>>(targets);
     }
 
     private static async Task<Results<Created<RunStatusDto>, ProblemHttpResult>> CreateRun(
@@ -133,6 +231,11 @@ public static class RunEndpoints
         HttpContext http,
         CancellationToken ct)
     {
+        if (runId == Guid.Empty)
+        {
+            return TypedResults.NotFound();
+        }
+
         var id = new RunId(runId);
         var run = await db.MigrationRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
         if (run is null)
